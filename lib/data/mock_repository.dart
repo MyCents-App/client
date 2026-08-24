@@ -1,0 +1,454 @@
+import 'dart:math' as math;
+
+import 'package:uuid/uuid.dart';
+
+import '../models/app_notification.dart';
+import '../models/app_user.dart';
+import '../models/bill_split.dart';
+import '../models/category.dart';
+import '../models/date_range.dart';
+import '../models/expense_item.dart';
+import '../models/friend.dart';
+import '../models/health_score.dart';
+import '../models/rag_insight.dart';
+import '../models/receipt.dart';
+import 'mock_scan.dart';
+import 'repository.dart';
+import 'seed_data.dart';
+
+const _uuid = Uuid();
+
+/// In-memory implementation of [MyCentsRepository]. Everything lives in
+/// plain Dart fields and is seeded once at construction; nothing touches
+/// the network, a database, or any ML pipeline.
+class MockRepository implements MyCentsRepository {
+  MockRepository() {
+    final now = DateTime.now();
+    _friends = SeedData.buildFriends();
+    _insights = SeedData.buildInsights();
+    _notifications = SeedData.buildNotifications(now);
+    _receipts = SeedData.buildReceipts(now);
+    _items = [
+      ...SeedData.buildStandaloneItems(now),
+      for (final r in _receipts) ...r.items,
+    ];
+  }
+
+  AppUser? _currentUser;
+  late List<Friend> _friends;
+  late List<RagInsight> _insights;
+  late List<AppNotification> _notifications;
+  late List<Receipt> _receipts;
+  late List<ExpenseItem> _items;
+  final List<BillSplit> _splits = [];
+
+  static const _delay = Duration(milliseconds: 350);
+
+  @override
+  AppUser? get currentUser => _currentUser;
+
+  @override
+  Future<AppUser> login(String email, String password) async {
+    await Future.delayed(_delay);
+    if (email.trim().isEmpty || password.trim().isEmpty) {
+      throw ArgumentError('Email and password are required.');
+    }
+    _currentUser = SeedData.buildUser().copyWith();
+    return _currentUser!;
+  }
+
+  @override
+  Future<AppUser> register(
+      String email, String password, String displayName) async {
+    await Future.delayed(_delay);
+    if (email.trim().isEmpty || password.trim().isEmpty || displayName.trim().isEmpty) {
+      throw ArgumentError('All fields are required.');
+    }
+    _currentUser = AppUser(
+      uid: _uuid.v4(),
+      email: email,
+      displayName: displayName,
+      monthlyBudget: 15000,
+    );
+    return _currentUser!;
+  }
+
+  @override
+  Future<void> logout() async {
+    await Future.delayed(_delay);
+    _currentUser = null;
+  }
+
+  @override
+  Future<void> updateBudget(double monthlyBudget) async {
+    await Future.delayed(_delay);
+    if (_currentUser != null) {
+      _currentUser = _currentUser!.copyWith(monthlyBudget: monthlyBudget);
+    }
+  }
+
+  @override
+  Future<List<Receipt>> getReceipts() async {
+    await Future.delayed(_delay);
+    return List.unmodifiable(_receipts..sort((a, b) => b.date.compareTo(a.date)));
+  }
+
+  @override
+  Future<Receipt> getReceipt(String id) async {
+    await Future.delayed(_delay);
+    return _receipts.firstWhere((r) => r.id == id);
+  }
+
+  @override
+  Future<List<ExpenseItem>> getExpenseItems({DateRange? range, Category? cat}) async {
+    await Future.delayed(_delay);
+    return _items.where((i) {
+      if (range != null && !range.contains(i.date)) return false;
+      if (cat != null && i.category != cat) return false;
+      return true;
+    }).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  @override
+  Future<void> addManualExpense(ExpenseItem item) async {
+    await Future.delayed(_delay);
+    _items.add(item);
+  }
+
+  @override
+  Future<void> updateExpenseItem(ExpenseItem item) async {
+    await Future.delayed(_delay);
+    final existing = _items.firstWhere((i) => i.id == item.id);
+    existing.name = item.name;
+    existing.price = item.price;
+    existing.category = item.category;
+    existing.matchStep = item.matchStep;
+    existing.confidence = item.confidence;
+    existing.isCorrected = item.isCorrected;
+  }
+
+  @override
+  Future<void> deleteExpenseItem(String id) async {
+    await Future.delayed(_delay);
+    _items.removeWhere((i) => i.id == id);
+    for (final r in _receipts) {
+      r.items.removeWhere((i) => i.id == id);
+    }
+  }
+
+  @override
+  Future<Receipt> processReceipt({String? sampleId}) async {
+    await Future.delayed(const Duration(milliseconds: 2800));
+    final receipt = MockScan.buildResult(sampleId: sampleId);
+    _receipts.add(receipt);
+    return receipt;
+  }
+
+  @override
+  Future<void> confirmReceipt(Receipt receipt) async {
+    await Future.delayed(_delay);
+    receipt.status = ReceiptStatus.confirmed;
+    for (final item in receipt.items) {
+      if (!_items.any((i) => i.id == item.id)) {
+        _items.add(item);
+      }
+    }
+  }
+
+  @override
+  Future<Map<Category, double>> spendingByCategory(DateRange range) async {
+    await Future.delayed(_delay);
+    final result = {for (final c in Category.values) c: 0.0};
+    for (final item in _items) {
+      if (range.contains(item.date)) {
+        result[item.category] = (result[item.category] ?? 0) + item.price;
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<Map<String, double>> spendingBySubcategory(
+      DateRange range, Category category) async {
+    await Future.delayed(_delay);
+    final result = <String, double>{};
+    for (final item in _items) {
+      if (item.category == category && range.contains(item.date)) {
+        result[item.subCategory] = (result[item.subCategory] ?? 0) + item.price;
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<List<DailyTotal>> spendingTrend(DateRange range) async {
+    await Future.delayed(_delay);
+    final byDay = <DateTime, double>{};
+    var cursor = DateTime(range.start.year, range.start.month, range.start.day);
+    final end = DateTime(range.end.year, range.end.month, range.end.day);
+    while (!cursor.isAfter(end)) {
+      byDay[cursor] = 0.0;
+      cursor = cursor.add(const Duration(days: 1));
+    }
+    for (final item in _items) {
+      final day = DateTime(item.date.year, item.date.month, item.date.day);
+      if (byDay.containsKey(day)) {
+        byDay[day] = byDay[day]! + item.price;
+      }
+    }
+    final sortedKeys = byDay.keys.toList()..sort();
+    return [for (final k in sortedKeys) DailyTotal(k, byDay[k]!)];
+  }
+
+  @override
+  Future<RagInsight> getInsight(DateRange range) async {
+    await Future.delayed(_delay);
+    final days = range.end.difference(range.start).inDays;
+    String period;
+    if (days <= 7) {
+      period = 'week';
+    } else if (days <= 31) {
+      period = 'month';
+    } else {
+      period = 'year';
+    }
+    return _insights.firstWhere((i) => i.period == period, orElse: () => _insights.first);
+  }
+
+  @override
+  Future<FinancialHealthScore> getHealthScore(DateRange range) async {
+    await Future.delayed(_delay);
+
+    final periodDays = range.end.difference(range.start).inDays + 1;
+    final previousEnd = range.start.subtract(const Duration(days: 1));
+    final previousStart = previousEnd.subtract(Duration(days: periodDays - 1));
+    final previousRange = DateRange(previousStart, previousEnd);
+
+    final current = _items.where((i) => range.contains(i.date)).toList();
+    final previous = _items.where((i) => previousRange.contains(i.date)).toList();
+
+    final total = current.fold(0.0, (s, i) => s + i.price);
+    final previousTotal = previous.fold(0.0, (s, i) => s + i.price);
+
+    final metrics = <HealthScoreMetric>[
+      _budgetAdherence(total, periodDays),
+      _categoryBalance(current, total),
+      _spendingConsistency(current, range),
+      _momentum(total, previousTotal),
+    ];
+
+    final overall = metrics.isEmpty
+        ? 0.0
+        : metrics.fold(0.0, (s, m) => s + m.score) / metrics.length;
+
+    return FinancialHealthScore(overall: overall, metrics: metrics);
+  }
+
+  HealthScoreMetric _budgetAdherence(double total, int periodDays) {
+    final budget = _currentUser?.monthlyBudget ?? 0;
+    if (budget <= 0) {
+      return HealthScoreMetric(
+        id: 'budget',
+        label: 'Budget Adherence',
+        score: 60,
+        detail: 'Set a monthly budget in Profile to track this.',
+      );
+    }
+    final periodBudget = budget * (periodDays / 30.0);
+    final ratio = periodBudget <= 0 ? 0.0 : total / periodBudget;
+    final score = (100 - ((ratio - 0.7).clamp(0, 1.3) / 1.3) * 100).clamp(0, 100);
+    final pct = (ratio * 100).round();
+    return HealthScoreMetric(
+      id: 'budget',
+      label: 'Budget Adherence',
+      score: score.toDouble(),
+      detail: "You've used $pct% of your budget for this period.",
+    );
+  }
+
+  HealthScoreMetric _categoryBalance(List<ExpenseItem> items, double total) {
+    if (total <= 0) {
+      return HealthScoreMetric(
+        id: 'balance',
+        label: 'Category Balance',
+        score: 70,
+        detail: 'No spending yet this period.',
+      );
+    }
+    final byCategory = <Category, double>{};
+    for (final i in items) {
+      byCategory[i.category] = (byCategory[i.category] ?? 0) + i.price;
+    }
+    final herfindahl = byCategory.values.fold(0.0, (s, v) => s + (v / total) * (v / total));
+    const minH = 1 / 8; // perfectly spread across all 8 categories
+    final normalized = ((herfindahl - minH) / (1 - minH)).clamp(0, 1);
+    final score = (100 - normalized * 100).clamp(0, 100);
+    final top = byCategory.entries.isEmpty
+        ? null
+        : (byCategory.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first;
+    final topPct = top == null ? 0 : (top.value / total * 100).round();
+    return HealthScoreMetric(
+      id: 'balance',
+      label: 'Category Balance',
+      score: score.toDouble(),
+      detail: top == null
+          ? 'No spending yet this period.'
+          : '${top.key.label} makes up $topPct% of your spending.',
+    );
+  }
+
+  HealthScoreMetric _spendingConsistency(List<ExpenseItem> items, DateRange range) {
+    final byDay = <DateTime, double>{};
+    var cursor = DateTime(range.start.year, range.start.month, range.start.day);
+    final end = DateTime(range.end.year, range.end.month, range.end.day);
+    while (!cursor.isAfter(end)) {
+      byDay[cursor] = 0.0;
+      cursor = cursor.add(const Duration(days: 1));
+    }
+    for (final i in items) {
+      final day = DateTime(i.date.year, i.date.month, i.date.day);
+      if (byDay.containsKey(day)) byDay[day] = byDay[day]! + i.price;
+    }
+    final values = byDay.values.toList();
+    if (values.length < 2 || values.every((v) => v == 0)) {
+      return HealthScoreMetric(
+        id: 'consistency',
+        label: 'Spending Consistency',
+        score: 70,
+        detail: 'Not enough data yet to measure day-to-day consistency.',
+      );
+    }
+    final mean = values.fold(0.0, (s, v) => s + v) / values.length;
+    final variance =
+        values.fold(0.0, (s, v) => s + (v - mean) * (v - mean)) / values.length;
+    final stdDev = variance <= 0 ? 0.0 : math.sqrt(variance);
+    final cv = mean <= 0 ? 0.0 : stdDev / mean;
+    final score = (100 - cv * 60).clamp(0, 100);
+    return HealthScoreMetric(
+      id: 'consistency',
+      label: 'Spending Consistency',
+      score: score.toDouble(),
+      detail: cv < 0.6
+          ? 'Your daily spending is fairly steady.'
+          : 'Spending swings a lot day to day — a few large purchases stand out.',
+    );
+  }
+
+  HealthScoreMetric _momentum(double total, double previousTotal) {
+    if (previousTotal <= 0) {
+      return HealthScoreMetric(
+        id: 'momentum',
+        label: 'Spending Trend',
+        score: 70,
+        detail: 'No prior period to compare against yet.',
+      );
+    }
+    final change = (total - previousTotal) / previousTotal;
+    double score;
+    if (change <= 0) {
+      score = (80 + (-change).clamp(0, 0.2) / 0.2 * 20).clamp(0, 100);
+    } else {
+      score = (80 - (change.clamp(0, 0.5) / 0.5) * 80).clamp(0, 100);
+    }
+    final pct = (change * 100).round();
+    return HealthScoreMetric(
+      id: 'momentum',
+      label: 'Spending Trend',
+      score: score.toDouble(),
+      detail: change <= 0
+          ? 'Spending is down ${pct.abs()}% vs the previous period.'
+          : 'Spending is up $pct% vs the previous period.',
+    );
+  }
+
+  @override
+  Future<BillSplit> createSplit(String receiptId, List<Friend> members) async {
+    await Future.delayed(_delay);
+    final split = BillSplit(
+      id: _uuid.v4(),
+      receiptId: receiptId,
+      creatorId: _currentUser?.uid ?? 'user-1',
+      members: members,
+      itemAssignments: [],
+      status: SplitStatus.pending,
+    );
+    _splits.add(split);
+
+    _notifications.insert(
+      0,
+      AppNotification(
+        id: _uuid.v4(),
+        type: NotificationType.splitCreated,
+        text: 'You created a bill split with ${members.length} member(s).',
+        refId: split.id,
+        createdAt: DateTime.now(),
+      ),
+    );
+    return split;
+  }
+
+  @override
+  Future<void> assignItem(
+      String splitId, String itemId, List<Assignment> shares) async {
+    await Future.delayed(_delay);
+    final split = _splits.firstWhere((s) => s.id == splitId);
+    split.itemAssignments.removeWhere((a) => a.itemId == itemId);
+    split.itemAssignments.addAll(shares);
+
+    // Give the demo some life: mock a couple of members responding already.
+    for (var i = 0; i < split.itemAssignments.length; i++) {
+      if (i % 3 == 1) {
+        split.itemAssignments[i].responseStatus = ResponseStatus.accepted;
+      } else if (i % 5 == 4) {
+        split.itemAssignments[i].responseStatus = ResponseStatus.rejected;
+      }
+    }
+    if (split.allResponded) {
+      split.status = SplitStatus.settled;
+    }
+  }
+
+  @override
+  Future<BillSplit> getSplit(String splitId) async {
+    await Future.delayed(_delay);
+    return _splits.firstWhere((s) => s.id == splitId);
+  }
+
+  @override
+  Future<BillSplit?> getSplitForReceipt(String receiptId) async {
+    await Future.delayed(_delay);
+    try {
+      return _splits.firstWhere((s) => s.receiptId == receiptId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<Friend>> searchUsers(String query) async {
+    await Future.delayed(_delay);
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return _friends;
+    return _friends
+        .where((f) =>
+            f.displayName.toLowerCase().contains(q) ||
+            f.email.toLowerCase().contains(q))
+        .toList();
+  }
+
+  @override
+  Future<List<AppNotification>> getNotifications() async {
+    await Future.delayed(_delay);
+    return List.unmodifiable(
+      _notifications..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+    );
+  }
+
+  @override
+  Future<void> markNotificationRead(String id) async {
+    await Future.delayed(_delay);
+    final n = _notifications.firstWhere((n) => n.id == id);
+    n.isRead = true;
+  }
+}

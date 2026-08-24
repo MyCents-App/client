@@ -1,0 +1,57 @@
+import 'package:flutter/material.dart';
+
+import '../models/category.dart';
+import '../models/expense_item.dart';
+import '../theme/app_colors.dart';
+import 'amount_text.dart';
+import 'category_badge.dart';
+import 'confidence_tag.dart';
+
+class ExpenseRow extends StatelessWidget {
+  const ExpenseRow({super.key, required this.item, this.onTap});
+
+  final ExpenseItem item;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        child: Row(
+          children: [
+            CategoryIcon(item.category),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Text(
+                        item.category.label,
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                      ),
+                      const SizedBox(width: 6),
+                      CaptureModeIndicator(isManual: item.isManual),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            AmountText(item.price, negative: true, style: const TextStyle(fontSize: 15)),
+          ],
+        ),
+      ),
+    );
+  }
+}
