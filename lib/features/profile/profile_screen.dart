@@ -39,8 +39,13 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    await ref.read(authServiceProvider).signOut();
     await ref.read(repositoryProvider).logout();
     ref.read(currentUserProvider.notifier).state = null;
+    // Not optional: the cached expense/receipt/notification reads outlive the
+    // widget tree, so without this the next account to sign in sees this
+    // one's history until something else happens to bump the revision.
+    resetSessionCaches(ref);
     if (context.mounted) context.go('/login');
   }
 

@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
+import '../models/bill_split.dart';
 import '../models/category.dart';
 import '../models/expense_item.dart';
 import '../models/friend.dart';
@@ -70,7 +71,7 @@ class SeedData {
       subtotal: 358.00,
       tax: 25.06,
       total: 383.06,
-      imageAssetPath: 'assets/receipts/receipt_mcdonalds.png',
+      imageAssetPaths: const ['assets/receipts/receipt_mcdonalds.png'],
       items: [
         ExpenseItem(
           id: _uuid.v4(),
@@ -128,7 +129,7 @@ class SeedData {
       subtotal: 113.50,
       tax: 7.95,
       total: 121.45,
-      imageAssetPath: 'assets/receipts/receipt_7eleven.png',
+      imageAssetPaths: const ['assets/receipts/receipt_7eleven.png'],
       items: [
         ExpenseItem(
           id: _uuid.v4(),
@@ -186,7 +187,7 @@ class SeedData {
       subtotal: 495.00,
       tax: 34.65,
       total: 529.65,
-      imageAssetPath: 'assets/receipts/receipt_lotus.png',
+      imageAssetPaths: const ['assets/receipts/receipt_lotus.png'],
       items: [
         ExpenseItem(
           id: _uuid.v4(),
@@ -266,7 +267,7 @@ class SeedData {
       subtotal: 100.00,
       tax: 7.00,
       total: 107.00,
-      imageAssetPath: 'assets/receipts/receipt_cafeamazon.png',
+      imageAssetPaths: const ['assets/receipts/receipt_cafeamazon.png'],
       items: [
         ExpenseItem(
           id: _uuid.v4(),
@@ -359,6 +360,59 @@ class SeedData {
       item(52, 'Big C - cleaning supplies', 380.0, Category.groceries, 'Household supplies'),
       item(58, 'Rent - shared apartment', 6500.0, Category.billsUtilities, 'Rent & housing'),
     ];
+  }
+
+  /// One demo "incoming" share: a friend splitting one of their own
+  /// receipts and assigning an item to the current user. Lets the
+  /// accept/reject flow be exercised from the assignee's side too, since
+  /// this is a single-user mock and every other split is one the current
+  /// user created themselves.
+  static (BillSplit, AppNotification) buildIncomingShare(DateTime now) {
+    const currentUserId = 'user-1';
+    final friend = Friend(id: 'f2', displayName: 'Tan Kittipong', email: 'tan@example.com');
+    final splitId = _uuid.v4();
+    final assignmentId = _uuid.v4();
+    final itemId = _uuid.v4();
+    const merchant = 'Cafe Amazon';
+    const item = 'Iced Latte + Croissant (shared)';
+    const amount = 145.0;
+
+    final split = BillSplit(
+      id: splitId,
+      receiptId: 'external-${_uuid.v4()}',
+      creatorId: friend.id,
+      members: [
+        friend,
+        Friend(id: currentUserId, displayName: 'Me', email: 'nan@example.com'),
+      ],
+      itemAssignments: [
+        Assignment(
+          id: assignmentId,
+          splitId: splitId,
+          itemId: itemId,
+          itemName: item,
+          merchantName: merchant,
+          memberId: currentUserId,
+          shareAmount: amount,
+        ),
+      ],
+      status: SplitStatus.pending,
+    );
+
+    final notification = AppNotification(
+      id: _uuid.v4(),
+      type: NotificationType.splitCreated,
+      text: '${friend.displayName} shared an item with you from $merchant.',
+      refId: split.id,
+      assignmentId: assignmentId,
+      merchantName: merchant,
+      itemSummary: item,
+      amount: amount,
+      fromName: friend.displayName,
+      createdAt: now.subtract(const Duration(hours: 5)),
+    );
+
+    return (split, notification);
   }
 
   static List<AppNotification> buildNotifications(DateTime now) {

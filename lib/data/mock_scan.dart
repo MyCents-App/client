@@ -26,6 +26,92 @@ class MockScan {
     }
   }
 
+  /// Fakes the "extraction" stage: reads the canned items for every photo
+  /// the user captured and merges them into one draft, deduping by item
+  /// name across photos the way a real multi-page receipt merge would.
+  static ExtractionDraft buildDraft({
+    required List<String> sampleIds,
+    required ReceiptMode mode,
+    List<String?>? imagePaths,
+  }) {
+    final ids = sampleIds.isEmpty ? ['mcdonalds'] : sampleIds;
+    final samples = [for (final id in ids) buildResult(sampleId: id)];
+
+    final merged = <String, ExpenseItem>{};
+    for (final sample in samples) {
+      for (final item in sample.items) {
+        merged[item.name.toLowerCase()] = item;
+      }
+    }
+    final items = [
+      for (final item in merged.values)
+        DraftItem(id: item.id, name: item.name, quantity: 1, price: item.price),
+    ];
+
+    final subtotal = items.fold(0.0, (sum, i) => sum + i.price);
+    final taxRatio = samples.first.subtotal > 0 ? samples.first.tax / samples.first.subtotal : 0.07;
+    final tax = double.parse((subtotal * taxRatio).toStringAsFixed(2));
+
+    return ExtractionDraft(
+      sampleIds: ids,
+      mode: mode,
+      shopName: samples.first.shopName,
+      date: samples.first.date,
+      items: items,
+      total: double.parse((subtotal + tax).toStringAsFixed(2)),
+      imageAssetPaths: [
+        for (var i = 0; i < ids.length; i++)
+          (imagePaths != null && i < imagePaths.length ? imagePaths[i] : null) ??
+              'assets/receipts/receipt_${ids[i]}.png',
+      ],
+    );
+  }
+
+  /// Fakes the "categorization" stage against a (possibly user-edited)
+  /// extraction draft, matching each item back to its canned category by
+  /// name where possible and falling back to "needs review" otherwise.
+  static Receipt buildFromDraft(ExtractionDraft draft) {
+    final categorized = <String, ExpenseItem>{};
+    for (final id in draft.sampleIds) {
+      for (final item in buildResult(sampleId: id).items) {
+        categorized[item.name.toLowerCase()] = item;
+      }
+    }
+
+    final receiptId = _uuid.v4();
+    final items = <ExpenseItem>[];
+    for (final draftItem in draft.items) {
+      final match = categorized[draftItem.name.toLowerCase()];
+      items.add(ExpenseItem(
+        id: draftItem.id,
+        receiptId: receiptId,
+        name: draftItem.name,
+        price: draftItem.price,
+        category: match?.category ?? Category.foodDining,
+        subCategory: match?.subCategory ?? otherSubcategory,
+        date: draft.date,
+        matchStep: match?.matchStep ?? 6,
+        confidence: match?.confidence ?? 0.3,
+      ));
+    }
+
+    final subtotal = items.fold(0.0, (sum, i) => sum + i.price);
+    final tax = double.parse((draft.total - subtotal).toStringAsFixed(2));
+
+    return Receipt(
+      id: receiptId,
+      shopName: draft.shopName,
+      date: draft.date,
+      status: ReceiptStatus.needsReview,
+      subtotal: subtotal,
+      tax: tax < 0 ? 0 : tax,
+      total: draft.total,
+      imageAssetPaths: draft.imageAssetPaths,
+      mode: draft.mode,
+      items: items,
+    );
+  }
+
   static Receipt _mcDonalds() {
     final receiptId = _uuid.v4();
     final date = DateTime.now();
@@ -83,7 +169,7 @@ class MockScan {
       subtotal: 397.00,
       tax: 27.79,
       total: 424.79,
-      imageAssetPath: 'assets/receipts/receipt_mcdonalds.png',
+      imageAssetPaths: const ['assets/receipts/receipt_mcdonalds.png'],
       items: items,
     );
   }
@@ -145,7 +231,7 @@ class MockScan {
       subtotal: 123.50,
       tax: 8.65,
       total: 132.15,
-      imageAssetPath: 'assets/receipts/receipt_7eleven.png',
+      imageAssetPaths: const ['assets/receipts/receipt_7eleven.png'],
       items: items,
     );
   }
@@ -229,7 +315,7 @@ class MockScan {
       subtotal: 495.00,
       tax: 34.65,
       total: 529.65,
-      imageAssetPath: 'assets/receipts/receipt_lotus.png',
+      imageAssetPaths: const ['assets/receipts/receipt_lotus.png'],
       items: items,
     );
   }
@@ -269,7 +355,7 @@ class MockScan {
       subtotal: 100.00,
       tax: 7.00,
       total: 107.00,
-      imageAssetPath: 'assets/receipts/receipt_cafeamazon.png',
+      imageAssetPaths: const ['assets/receipts/receipt_cafeamazon.png'],
       items: items,
     );
   }

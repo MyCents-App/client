@@ -4,4 +4,13 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Android 9 (API 28) and later block cleartext HTTP by default. The
+         backend runs on a LAN address over plain http:// during development,
+         so without this every call fails with a generic socket error that
+         looks identical to "the server is not running".
+
+         DEBUG BUILDS ONLY. Release builds keep the secure default; anything
+         shipped must talk HTTPS. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

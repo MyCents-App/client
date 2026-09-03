@@ -3,23 +3,27 @@ import 'package:go_router/go_router.dart';
 
 import '../features/analytics/analytics_screen.dart';
 import '../features/auth/login_screen.dart';
-import '../features/auth/register_screen.dart';
 import '../features/bill_split/bill_split_screen.dart';
 import '../features/bill_split/split_summary_screen.dart';
 import '../features/capture/capture_screen.dart';
 import '../features/capture/confirm_photo_screen.dart';
+import '../features/capture/extraction_review_screen.dart';
 import '../features/capture/processing_screen.dart';
+import '../features/capture/receipt_mode_screen.dart';
 import '../features/detail/receipt_detail_screen.dart';
 import '../features/history/history_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/manual_entry/manual_entry_screen.dart';
 import '../features/notifications/notifications_screen.dart';
+import '../features/notifications/shared_expense_detail_screen.dart';
 import '../features/profile/account_settings_screen.dart';
 import '../features/profile/category_tags_screen.dart';
 import '../features/profile/friends_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/review/review_screen.dart';
 import '../models/expense_item.dart';
+import '../models/receipt.dart';
+import '../providers/capture_session_provider.dart';
 import 'app_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -27,18 +31,46 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/login',
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
       GoRoute(
         path: '/capture',
-        builder: (context, state) => const CaptureScreen(),
+        // ?source=gallery comes from the FAB's "Upload a receipt" entry and
+        // is carried through the mode chooser so the picker opens on the
+        // gallery rather than the camera.
+        builder: (context, state) => ReceiptModeScreen(
+          source: state.uri.queryParameters['source'],
+        ),
+      ),
+      GoRoute(
+        path: '/capture/camera',
+        builder: (context, state) => CaptureScreen(
+          addingPage: state.extra == true,
+          source: state.uri.queryParameters['source'],
+        ),
       ),
       GoRoute(
         path: '/capture/confirm',
-        builder: (context, state) => ConfirmPhotoScreen(sampleId: state.extra as String),
+        builder: (context, state) => const ConfirmPhotoScreen(),
       ),
       GoRoute(
         path: '/capture/processing',
-        builder: (context, state) => ProcessingScreen(sampleId: state.extra as String),
+        builder: (context, state) {
+          final extra = state.extra;
+          if (extra is ExtractionDraft) {
+            return ProcessingScreen(stage: ProcessingStage.categorizing, draft: extra);
+          }
+          final session = extra as CaptureSession;
+          return ProcessingScreen(
+            stage: ProcessingStage.extracting,
+            sampleIds: session.sampleIds,
+            mode: session.mode,
+            imagePaths: session.imagePaths,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/capture/extraction-review',
+        builder: (context, state) =>
+            ExtractionReviewScreen(draft: state.extra as ExtractionDraft),
       ),
       GoRoute(
         path: '/review/:receiptId',
@@ -66,6 +98,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             SplitSummaryScreen(splitId: state.pathParameters['splitId']!),
       ),
       GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
+      GoRoute(
+        path: '/notifications/assignment/:assignmentId',
+        builder: (context, state) => SharedExpenseDetailScreen(
+          assignmentId: state.pathParameters['assignmentId']!,
+        ),
+      ),
       GoRoute(path: '/profile/friends', builder: (context, state) => const FriendsScreen()),
       GoRoute(
           path: '/profile/categories', builder: (context, state) => const CategoryTagsScreen()),

@@ -17,13 +17,20 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final itemsAsync = ref.watch(allExpenseItemsProvider);
+    final unread = ref.watch(unreadNotificationCountProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: Text('Hi, ${user?.displayName ?? 'there'}'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.notifications_none_rounded),
+            icon: Badge(
+              // Badge renders nothing when isLabelVisible is false, so the
+              // icon is unchanged when there is nothing waiting.
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
             onPressed: () => context.push('/notifications'),
           ),
         ],
@@ -171,13 +178,10 @@ class _HomeBody extends StatelessWidget {
                       for (final item in entry.value) ...[
                         ExpenseRow(
                           item: item,
-                          onTap: () {
-                            if (item.receiptId != null) {
-                              context.push('/receipt/${item.receiptId}');
-                            } else {
-                              context.push('/manual-entry', extra: item);
-                            }
-                          },
+                          // Same editor for every expense; the receipt
+                          // behind a scanned one is linked from inside it.
+                          onTap: () =>
+                              context.push('/manual-entry', extra: item),
                         ),
                         if (item != entry.value.last) const Divider(height: 1),
                       ],

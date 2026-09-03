@@ -1,0 +1,310 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../models/receipt.dart';
+import '../../providers/capture_session_provider.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/amount_text.dart';
+import '../../widgets/app_card.dart';
+
+class ExtractionReviewScreen extends ConsumerStatefulWidget {
+  const ExtractionReviewScreen({super.key, required this.draft});
+
+  final ExtractionDraft draft;
+
+  @override
+  ConsumerState<ExtractionReviewScreen> createState() => _ExtractionReviewScreenState();
+}
+
+class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen> {
+  late final TextEditingController _shopController;
+  late final TextEditingController _totalController;
+
+  /// Which day the expense is filed under, and therefore which month's
+  /// spending it counts towards. The engine reads it off the receipt; a
+  /// receipt kept in a wallet for a week is genuinely last month's expense.
+  late DateTime _date;
+
+  @override
+  void initState() {
+    super.initState();
+    _shopController = TextEditingController(text: widget.draft.shopName);
+    _totalController = TextEditingController(text: widget.draft.total.toStringAsFixed(2));
+    _date = widget.draft.date;
+  }
+
+  @override
+  void dispose() {
+    _shopController.dispose();
+    _totalController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _editItem(DraftItem item) async {
+    final nameController = TextEditingController(text: item.name);
+    final qtyController = TextEditingController(text: item.quantity.toString());
+    final priceController = TextEditingController(text: item.price.toStringAsFixed(2));
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit item'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Item name'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: qtyController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Quantity'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: priceController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Price', prefixText: '฿ '),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      setState(() {
+        final name = nameController.text.trim();
+        if (name.isNotEmpty) item.name = name;
+        item.quantity = int.tryParse(qtyController.text) ?? item.quantity;
+        item.price = double.tryParse(priceController.text) ?? item.price;
+      });
+    }
+  }
+
+  void _removeItem(DraftItem item) {
+    setState(() => widget.draft.items.remove(item));
+  }
+
+  String _dateHelper() {
+    final now = DateTime.now();
+    if (_date.year == now.year && _date.month == now.month) {
+      return 'Counts towards this month.';
+    }
+    return 'This receipt is from ${DateFormat('MMMM').format(_date)} — it will '
+        "count towards that month, not this one.";
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(DateTime.now().year - 3),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  Future<void> _discard() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard this scan?'),
+        content: const Text(
+          'The photo and everything read from it will be thrown away. '
+          'Nothing has been saved yet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    // Clear the capture session so the next scan does not inherit these
+    // photos, then leave the flow entirely.
+    ref.read(captureSessionProvider.notifier).state = null;
+    if (mounted) context.go('/home');
+  }
+
+  void _confirm() {
+    final shopName = _shopController.text.trim();
+    if (shopName.isNotEmpty) widget.draft.shopName = shopName;
+    widget.draft.total = double.tryParse(_totalController.text) ?? widget.draft.total;
+    widget.draft.date = _date;
+    context.push('/capture/processing', extra: widget.draft);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = widget.draft;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Confirm Extracted Details')),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              children: [
+                const Text(
+                  "Check that we read this receipt correctly before we categorize it — "
+                  "it's easier to fix a name or price now than after categorization.",
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.4),
+                ),
+                if (!draft.reconciles) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded,
+                            size: 18, color: AppColors.warning),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            // The engine computed this; passing it along costs
+                            // nothing and points the user at the one thing
+                            // most likely to be wrong.
+                            "The items don't add up to the total. A line may "
+                            'have been missed or misread — please check.',
+                            style: TextStyle(fontSize: 12.5, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _shopController,
+                  decoration: const InputDecoration(labelText: 'Merchant name'),
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  onTap: _pickDate,
+                  borderRadius: BorderRadius.circular(8),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: 'Receipt date',
+                      suffixIcon: const Icon(Icons.calendar_today, size: 18),
+                      // Spell out the consequence: this decides which month
+                      // the expense counts towards, and a receipt kept for a
+                      // week is not this month's spending.
+                      helperText: _dateHelper(),
+                      helperMaxLines: 2,
+                    ),
+                    child: Text(DateFormat('d MMM yyyy').format(_date)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text('Items (${draft.items.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                const SizedBox(height: 8),
+                for (final item in draft.items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: AppCard(
+                      onTap: () => _editItem(item),
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        item.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    // The row has been tappable all along,
+                                    // but nothing said so. Extraction is only
+                                    // ~68% exactly right, so noticing that a
+                                    // misread name can be fixed is the whole
+                                    // point of this screen.
+                                    const Icon(Icons.edit_outlined,
+                                        size: 13,
+                                        color: AppColors.textSecondary),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text('Qty ${item.quantity} · tap to edit',
+                                    style: const TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          AmountText(item.price, negative: true),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 20),
+                            onPressed: () => _removeItem(item),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _totalController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Receipt total', prefixText: '฿ '),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Row(
+                children: [
+                  // A visible way out. The system back gesture exists, but on
+                  // a screen that just spent 5-8s of OCR and GPU time the user
+                  // needs an explicit "this is wrong, start over" — discovering
+                  // that back works is not the same as being offered the
+                  // choice.
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _discard,
+                      child: const Text('Discard'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: draft.items.isEmpty ? null : _confirm,
+                      child: const Text('Looks good — Categorize'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

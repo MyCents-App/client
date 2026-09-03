@@ -42,7 +42,11 @@ class ExpenseItem {
   /// Items resolved automatically with reasonable confidence.
   bool get isAutoCategorized => !isManual && matchStep <= 5 && confidence >= 0.55;
 
-  bool get needsInput => !isManual && !isAutoCategorized;
+  /// True once the user has picked/confirmed a category by hand, regardless
+  /// of what the matching pipeline originally decided.
+  bool get isUserSet => isManual || isCorrected;
+
+  bool get needsInput => !isAutoCategorized && !isUserSet;
 
   ExpenseItem copyWith({
     String? name,

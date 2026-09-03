@@ -49,6 +49,14 @@ class ExpenseRow extends StatelessWidget {
               ),
             ),
             AmountText(item.price, negative: true, style: const TextStyle(fontSize: 15)),
+            // Every expense is editable — scanned ones as much as manual
+            // ones. Only manual rows looked tappable before, so a misread
+            // item from a receipt seemed permanent.
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.edit_outlined,
+                  size: 15, color: AppColors.textSecondary),
+            ],
           ],
         ),
       ),

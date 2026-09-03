@@ -41,6 +41,24 @@ class AppShell extends StatelessWidget {
                   ),
                   ListTile(
                     leading: const Icon(
+                      Icons.file_upload_outlined,
+                      color: AppColors.primary,
+                    ),
+                    title: const Text('Upload a receipt'),
+                    subtitle: const Text(
+                      'Pick a photo you already have',
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      // Same capture flow, opening the gallery instead of the
+                      // camera. It is the third way in alongside scanning and
+                      // typing, and it was previously buried behind a button
+                      // on the capture screen.
+                      context.push('/capture?source=gallery');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(
                       Icons.edit_note,
                       color: AppColors.primary,
                     ),

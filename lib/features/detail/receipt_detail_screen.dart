@@ -11,6 +11,7 @@ import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
 import '../../widgets/formatters.dart';
+import '../../widgets/receipt_image.dart';
 
 class ReceiptDetailScreen extends ConsumerWidget {
   const ReceiptDetailScreen({super.key, required this.receiptId});
@@ -63,10 +64,49 @@ class _DetailBody extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Image.asset(receipt.imageAssetPath, fit: BoxFit.cover),
-        ),
+        // A receipt loaded from the API carries NO image paths: those are
+        // local file paths on the device that took the photo, and the server
+        // stores the image itself nowhere yet. `.first` on that empty list is
+        // what produced "Bad state: No element" when opening a scanned
+        // receipt from history.
+        if (receipt.imageAssetPaths.isEmpty)
+          Container(
+            height: 120,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.textSecondary.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.image_not_supported_outlined,
+                    color: AppColors.textSecondary),
+                SizedBox(height: 6),
+                Text('Photo not stored on this device',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12.5)),
+              ],
+            ),
+          )
+        else if (receipt.imageAssetPaths.length > 1)
+          SizedBox(
+            height: 260,
+            child: PageView(
+              children: [
+                for (final path in receipt.imageAssetPaths)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: ReceiptImage(path, fit: BoxFit.cover),
+                  ),
+              ],
+            ),
+          )
+        else
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: ReceiptImage(receipt.imageAssetPaths.first, fit: BoxFit.cover),
+          ),
         const SizedBox(height: 16),
         AppCard(
           child: Column(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/app_notification.dart';
 import '../../providers/data_providers.dart';
@@ -14,7 +15,10 @@ class NotificationsScreen extends ConsumerWidget {
     NotificationType.splitCreated => Icons.call_split,
     NotificationType.splitAccepted => Icons.check_circle_outline,
     NotificationType.splitRejected => Icons.cancel_outlined,
+    NotificationType.splitRejectedOnce => Icons.report_gmailerrorred_outlined,
+    NotificationType.splitInsisted => Icons.replay,
     NotificationType.splitSettled => Icons.task_alt,
+    NotificationType.splitUnresolved => Icons.remove_circle_outline,
     NotificationType.friendRequest => Icons.person_add_alt,
   };
 
@@ -64,6 +68,9 @@ class NotificationsScreen extends ConsumerWidget {
                             .read(repositoryProvider)
                             .markNotificationRead(n.id);
                         ref.read(dataRevisionProvider.notifier).state++;
+                      }
+                      if (n.assignmentId != null && context.mounted) {
+                        context.push('/notifications/assignment/${n.assignmentId}');
                       }
                     },
                     child: Padding(

@@ -15,14 +15,32 @@ Full product spec lives in `../instructions.md` (one level up, in `App/`) —
 that file is the source of truth for intended behavior; this file tracks what's
 actually built against it.
 
-## Current stage: UI-only prototype, fully mocked, no backend
+## Current stage: mostly mocked, auth is now real
 
-This is deliberate, per `instructions.md` §0: **no network calls, no Firebase,
-no real OCR/ML**. Everything runs offline against an in-memory mock store. The
-real backend (FastAPI + Surya OCR + ByT5 extraction + MongoDB + RAG engine)
-does not exist yet in this repo. The whole point of the architecture is that
-the UI only ever talks to `MyCentsRepository` (an abstract interface), so a
+**Auth is real** (Firebase Auth + Google Sign-In, Firebase project
+`mycents-track`) — this is the one piece that graduated out of mock. The
+identity itself is real (real Google account picker on-device, real
+FirebaseAuth session, persists across app restarts), but the resulting
+`AppUser` is still linked to the same fixed mock uid (`user-1`) internally so
+all the seeded receipts/friends/splits/notifications stay consistent, since
+there's still no real per-user backend to persist against. Login/Register
+screens (email+password) are gone — replaced by a single "Continue with
+Google" screen (`features/auth/login_screen.dart`).
+
+**Everything else is still mocked**, deliberately: no network calls beyond
+Firebase Auth itself, no real OCR/ML, no FastAPI backend. Camera capture is
+real (the actual photo you take/pick is shown throughout the flow via
+`widgets/receipt_image.dart`), but the item/price/merchant data "extracted"
+from it is still a simulated result keyed off a random canned sample — there's
+no OCR engine wired in yet. The whole point of the architecture is that the UI
+only ever talks to `MyCentsRepository` (an abstract interface), so a
 `RestApiRepository` can later be dropped in without touching any screen.
+
+The intended backend build is documented (not yet started) at
+`../../server/docs/backend_plan.md` — Firebase Auth, a proposed DB schema
+(flagged flexible), API surface, multi-photo dedup strategy, the notification
+state machine, FCM push, and how to port the working OCR/extraction/
+categorization pipeline from `test/backend` into `server/`.
 
 Not yet a git repo (`git init` hasn't been run in `mycents_app/`).
 
@@ -30,8 +48,13 @@ Not yet a git repo (`git init` hasn't been run in `mycents_app/`).
 
 - Flutter + Dart, `flutter_riverpod` for state, `go_router` for routing
   (`StatefulShellRoute` for the bottom-nav shell).
-- `fl_chart` for donut + trend charts, `google_fonts` (Inter), `image_picker`,
-  `uuid`, `intl` (THB formatting).
+- `firebase_core` + `firebase_auth` + `google_sign_in` for real Google
+  sign-in (Firebase project `mycents-track`, Android app registered via
+  FlutterFire CLI, SHA-1 debug fingerprint added, `google-services.json` in
+  `android/app/`). `minSdk` bumped to 23 (required by `firebase_auth`).
+- `fl_chart` for donut + trend charts, `google_fonts` (Inter), `image_picker`
+  (now reads real captured/picked photo bytes, not just the intent), `uuid`,
+  `intl` (THB formatting).
 - Light theme only, Thai Baht (฿) currency throughout, 8 fixed spending
   categories — all matches spec.
 
@@ -41,29 +64,39 @@ Not yet a git repo (`git init` hasn't been run in `mycents_app/`).
 lib/
   data/
     repository.dart       — abstract MyCentsRepository (the backend seam)
-    mock_repository.dart  — in-memory implementation (454 lines)
-    seed_data.dart         — seeded users/receipts/items/friends/insights (389 lines)
-    mock_scan.dart          — fake OCR/extraction result per sample receipt (276 lines)
+    mock_repository.dart  — in-memory implementation
+    auth_service.dart      — real Firebase Auth + Google Sign-In wrapper (identity only)
+    seed_data.dart          — seeded users/receipts/items/friends/insights
+    mock_scan.dart           — fake extraction/categorization result per sample receipt,
+                               now supports merging multiple photos and carrying real
+                               captured image paths through
   models/                — plain Dart models mirroring the future DB schema
-  providers/              — Riverpod providers wrapping the repository
+  providers/              — Riverpod providers wrapping the repository + auth service
   routing/                — go_router config + bottom-nav shell
   theme/                  — palette tokens + ThemeData (Inter)
   features/                — one folder per screen/flow (see below)
-  widgets/                — shared UI: category badge, amount text, confidence tag, etc.
+  widgets/                — shared UI: category badge, amount text, confidence tag,
+                             receipt_image (real file vs. bundled asset), etc.
 assets/receipts/           — 4 sample receipt images (7-Eleven, Café Amazon,
                               Lotus's, McDonald's) used by the fake scan flow
+firebase_options.dart      — generated by FlutterFire CLI, do not hand-edit
 ```
 
-`lib/` total: ~5,800 lines across 40 files.
+`lib/` total: ~7,300 lines across 52 files.
 
 ### Repository interface (`data/repository.dart`)
 
-Covers auth, receipts/expenses (CRUD), the fake scan pipeline
-(`processReceipt` / `confirmReceipt`), analytics (`spendingByCategory`,
-`spendingBySubcategory`, `spendingTrend`, `getInsight`, `getHealthScore`),
-bill splitting (`createSplit`, `assignItem`, `getSplit`, `getSplitForReceipt`,
-`searchUsers`), and notifications. This is a superset of the original spec in
-`instructions.md` §6 — two things were added beyond spec during implementation:
+Covers auth linking (`signInWithGoogleAccount` — identity comes from
+`AuthService`/Firebase, this just attaches it to the mock data), receipts/
+expenses (CRUD), the two-step scan pipeline (`extractReceipt` →
+user-editable `ExtractionDraft` → `categorizeReceipt` → `confirmReceipt`),
+analytics (`spendingByCategory`, `spendingBySubcategory`, `spendingTrend`,
+`getInsight`, `getHealthScore`), bill splitting/sharing (`createSplit`,
+`assignItem`, `respondToAssignment`, `reassignAssignment`,
+`insistAssignment`, `getSplit`, `getSplitForReceipt`, `searchUsers`,
+`addFriend`), and notifications. This is a superset of the original spec in
+`instructions.md` §6 — several things were added beyond spec during
+implementation:
 
 - **Financial Health Score** (`getHealthScore`) — a weighted 0–100 composite
   score (model: `FinancialHealthScore` + `HealthScoreMetric`, tiers
@@ -71,17 +104,47 @@ bill splitting (`createSplit`, `assignItem`, `getSplit`, `getSplitForReceipt`,
   built as an extra analytics feature.
 - **Subcategories** — every `Category` now has a `subcategories` list (e.g.
   Food & Dining → Restaurants, Fast food, Coffee & café, …) and
-  `ExpenseItem.subCategory`, used for the Analytics drill-down. Also beyond
-  the original spec, which only asked for top-level category drill-down.
+  `ExpenseItem.subCategory`, used for the Analytics drill-down and now also
+  pickable directly on the Review & Categorize screen (two-step category →
+  subcategory bottom sheet).
+- **Short vs. long receipt capture** — a mode-choice screen
+  (`features/capture/receipt_mode_screen.dart`) before capture, with a
+  multi-photo flow (thumbnail strip, add/remove pages) for long receipts.
+  `Receipt`/`ExtractionDraft` carry `imageAssetPaths` as a list, not a single
+  path.
+- **Extraction-confirm step before categorization** — the scan pipeline is
+  now two explicit stages (`extractReceipt` → user edits the draft on
+  `features/capture/extraction_review_screen.dart` → `categorizeReceipt`),
+  not one opaque call. Lets the user fix OCR-style mistakes (merchant name,
+  item name/qty/price, total) before categorization runs against them.
+- **Cancel button on the processing screen** — aborts the in-flight mock
+  operation and pops back cleanly (guarded so a stale delayed result can't
+  navigate forward after cancel).
+- **Inline friend-assignment during Review & Categorize** — sharing an item
+  with friends now happens directly on the categorization-confirm screen
+  (a "Just me" / names row per item, tap to assign), not only via the
+  separate post-confirm "Split this bill" screen. Matches the original spec's
+  intent that assignment happens "during categorization confirm."
+- **Expanded accept/reject state machine for shared expenses** —
+  `ResponseStatus` grew from `{pending, accepted, rejected}` to
+  `{pending, accepted, rejectedOnce, insisted, rejectedTwice}`, with a real
+  reassign/insist flow: reject once → original user can reassign (back to
+  pending) or insist (re-notify the assignee) → a second rejection is
+  terminal/unresolved (`shared_expense_detail_screen.dart` is the tappable
+  notification-expand view with the Accept/Reject/Reassign/Insist actions).
 
 ### Models (`models/`)
 
-`AppUser`, `Receipt` (+ `ReceiptStatus`: processing/needsReview/confirmed),
-`ExpenseItem` (+ `matchStep` 1–6, `confidence`, `isManual`, `isCorrected`,
-`subCategory`), `Category` (8-value enum with label/icon/color/subcategories
-extension), `RagInsight`, `Friend`, `BillSplit` + `Assignment` (+
-`SplitStatus`: draft/pending/settled, `ResponseStatus`: pending/accepted/
-rejected), `AppNotification` (+ `NotificationType`), `HealthScoreMetric` +
+`AppUser`, `Receipt` (+ `ReceiptStatus`: processing/needsReview/confirmed,
+`ReceiptMode`: short/long, `imageAssetPaths` list), `DraftItem` +
+`ExtractionDraft` (the pre-categorization editable draft), `ExpenseItem` (+
+`matchStep` 1–6, `confidence`, `isManual`, `isCorrected`, `isUserSet`
+getter, `subCategory`), `Category` (8-value enum with
+label/icon/color/subcategories extension), `RagInsight`, `Friend`,
+`BillSplit` + `Assignment` (+ `SplitStatus`: draft/pending/settled,
+`ResponseStatus`: pending/accepted/rejectedOnce/insisted/rejectedTwice),
+`AppNotification` (+ `NotificationType`, now including the
+rejected-once/insisted/unresolved share types), `HealthScoreMetric` +
 `FinancialHealthScore`, `DateRange` (with `thisWeek`/`thisMonth` factories).
 
 All match the spec's field lists; no gaps found.
@@ -95,38 +158,44 @@ categories with the "edibles → Food & Dining, never Groceries" rule respected.
 ## Screens built — status vs. spec (`instructions.md` §7)
 
 All screens listed in the spec exist and are wired into `app_router.dart`.
-Spot-checked for stubs/TODOs — codebase is clean; only two intentionally
-disabled affordances exist ("Coming soon" snackbar on Login's forgot-password
-link, and on Account Settings' edit-details action), both explicitly called
-for by the spec rather than accidental gaps.
+Spot-checked for stubs/TODOs — codebase is clean; the only intentionally
+disabled affordance left is the "Coming soon" snackbar on Account Settings'
+edit-details action, explicitly called out by the spec rather than an
+accidental gap. (Login's forgot-password link is moot now — there's no
+password to forget, auth is Google-only.)
 
 | # | Screen / flow | File(s) | Status |
 |---|---|---|---|
 | 7.1 | Nav shell (Home/History/Analytics/Profile + FAB) | `routing/app_shell.dart` | Built |
-| 7.2 | Auth — Login / Register | `features/auth/*` | Built (mock: any non-empty email+password) |
+| 7.2 | Auth — Google Sign-In | `features/auth/login_screen.dart`, `data/auth_service.dart` | Built, **real** (Firebase Auth + Google Sign-In; register screen removed, not needed) |
 | 7.3 | Home dashboard | `features/home/home_screen.dart` | Built |
-| 7.4 | Capture → Confirm → Processing → Review | `features/capture/*`, `features/review/review_screen.dart` | Built, fake timer + staged status text per spec |
+| 7.4 | Capture → Mode choice → Confirm → Processing → Extraction-review → Processing → Review | `features/capture/*`, `features/review/review_screen.dart` | Built. Real photo capture/display; short/long multi-photo; explicit extraction-confirm gate before categorization; cancel button on processing |
 | 7.5 | Manual expense entry/edit | `features/manual_entry/manual_entry_screen.dart` | Built |
-| 7.6 | Review & Categorize (auto vs needs-input) | `features/review/review_screen.dart` | Built |
+| 7.6 | Review & Categorize (auto vs needs-input) | `features/review/review_screen.dart` | Built. Category-pick bug fixed (see below); subcategory picker; inline friend-assignment per item |
 | 7.7 | Transaction History (search/filter) | `features/history/history_screen.dart` | Built |
 | 7.8 | Expense/Receipt Detail | `features/detail/receipt_detail_screen.dart` | Built |
-| 7.9 | Analytics (donut, trend, RAG card, drill-down) | `features/analytics/analytics_screen.dart` | Built + health score extra (525 lines, largest screen file) |
-| 7.10 | Bill Splitting | `features/bill_split/bill_split_screen.dart`, `split_summary_screen.dart` | Built |
-| 7.11 | Notifications | `features/notifications/notifications_screen.dart` | Built |
-| 7.12 | Profile & Settings | `features/profile/*` (profile, account_settings, category_tags, friends) | Built |
+| 7.9 | Analytics (donut, trend, RAG card, drill-down) | `features/analytics/analytics_screen.dart` | Built + health score extra (largest screen file) |
+| 7.10 | Bill Splitting (post-confirm, standalone) | `features/bill_split/bill_split_screen.dart`, `split_summary_screen.dart` | Built. Now a second entry point alongside the new inline assignment in 7.6 — this one is for splitting an already-confirmed receipt after the fact |
+| 7.11 | Notifications | `features/notifications/notifications_screen.dart`, `features/notifications/shared_expense_detail_screen.dart` | Built. Now tap-to-expand into a detail view with real Accept/Reject/Reassign/Insist actions, not just status display |
+| 7.12 | Profile & Settings | `features/profile/*` (profile, account_settings, category_tags, friends) | Built. Logout now also signs out of Firebase/Google, not just the mock repo |
 
 ## What's NOT done / next steps
 
-1. **No real backend.** Nothing here talks to FastAPI/MongoDB/Firebase. Next
-   real milestone is building `RestApiRepository` against the actual API once
-   it exists, and swapping it in via the Riverpod provider
-   (`providers/repository_providers.dart`) — should be a small, contained
-   change if the interface stays stable.
+1. **No real backend.** Nothing here talks to FastAPI/MongoDB beyond Firebase
+   Auth for identity. Next real milestone is building `RestApiRepository`
+   against the actual API once it exists (plan documented in
+   `../../server/docs/backend_plan.md`), and swapping it in via the Riverpod
+   provider (`providers/repository_providers.dart`) — should be a small,
+   contained change if the interface stays stable. Multi-user data (friends
+   actually seeing each other's shares, etc.) can't be real until this exists,
+   since every signed-in Google account still maps to the same mock uid.
 2. **No real OCR/ML.** `mock_scan.dart` returns pre-baked extraction results
-   keyed by sample receipt id. Swapping in Surya OCR + ByT5 extraction is
-   backend work, not Flutter work, but the Processing screen's staged-status
-   UI will need to handle real (variable-length, failure-prone) timing instead
-   of a fixed fake timer.
+   keyed by a random sample id, even when the photo shown is a real captured
+   photo. Swapping in Surya OCR + extraction is backend work (see
+   `backend_plan.md` §7 for the porting plan from `test/backend`), not
+   Flutter work, but the Processing screen's staged-status UI will need to
+   handle real (variable-length, failure-prone) timing instead of a fixed
+   fake timer.
 3. **No automated tests.** Only the default `test/widget_test.dart` scaffold
    exists — no real widget/unit tests written yet for any screen or the mock
    repository's logic.
@@ -144,14 +213,28 @@ for by the spec rather than accidental gaps.
    beyond the written spec — worth confirming with the team/report that these
    are wanted features before they're documented as final, in case the
    capstone report needs to be updated to describe them.
+8. **Not yet interactively verified on-device beyond spot checks.** The
+   extraction-review, subcategory picker, cancel button, and the full
+   reject→reassign/insist→resolve notification loop were built and pass
+   `flutter analyze`/build, but haven't all been individually clicked through
+   yet — worth a manual pass on the Pixel 10 Pro test device.
 
 ## Quick orientation for next session
 
 - Start at `data/repository.dart` to see the full contract, then
   `data/mock_repository.dart` for how it's currently backed.
-- `providers/repository_providers.dart` is where the repository gets swapped
-  (currently only binds `MockRepository`).
+- `providers/repository_providers.dart` is where the repository (and
+  `AuthService`) gets swapped (currently only binds `MockRepository`).
 - Each `features/<name>/` folder is self-contained per screen; `app_router.dart`
   is the map of how they connect.
 - Category rules (8 fixed categories, edibles→Food&Dining) are centralized in
   `models/category.dart` — don't duplicate that logic elsewhere.
+- Real device testing: `flutter devices` needs `platform-tools` on `PATH`
+  (`export PATH="$PATH:$HOME/.pub-cache/bin:/Users/shineminkhant/Library/
+  Android/sdk/platform-tools"`) — the Android `cmdline-tools` SDK component
+  is still missing (`flutter doctor` flags it), only `platform-tools`/`adb`
+  is present. Not blocking (device detection and `flutter run` both work via
+  `adb`), just noted in case `flutter doctor --android-licenses` or other
+  SDK-manager-dependent commands are needed later.
+- Any native-level change (`AndroidManifest.xml`, `build.gradle.kts`, new
+  plugin deps) needs a full `flutter run` restart, not hot reload.

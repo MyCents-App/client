@@ -19,7 +19,9 @@ class HistoryScreen extends ConsumerStatefulWidget {
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _searchController = TextEditingController();
   String _query = '';
-  Category? _categoryFilter;
+  /// Categories to include. Empty means no category filter at all — an
+  /// empty selection is "show everything", not "show nothing".
+  final Set<Category> _categoryFilter = {};
   DateTimeRange? _dateFilter;
 
   @override
@@ -89,14 +91,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     onPressed: () => setState(() => _dateFilter = null),
                   ),
                 const SizedBox(width: 4),
+                // FilterChip, not ChoiceChip: several categories can be
+                // active at once, and ChoiceChip's whole contract is that
+                // only one may be.
+                if (_categoryFilter.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      avatar: const Icon(Icons.clear, size: 15),
+                      label: Text('Clear (${_categoryFilter.length})'),
+                      onPressed: () => setState(_categoryFilter.clear),
+                    ),
+                  ),
                 for (final cat in Category.values)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
+                    child: FilterChip(
                       label: Text(cat.label),
-                      selected: _categoryFilter == cat,
-                      onSelected: (sel) =>
-                          setState(() => _categoryFilter = sel ? cat : null),
+                      selected: _categoryFilter.contains(cat),
+                      onSelected: (sel) => setState(() {
+                        if (sel) {
+                          _categoryFilter.add(cat);
+                        } else {
+                          _categoryFilter.remove(cat);
+                        }
+                      }),
                       avatar: Icon(cat.icon, size: 15, color: cat.color),
                     ),
                   ),
@@ -110,8 +129,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               error: (e, st) => Center(child: Text('Error: $e')),
               data: (items) {
                 var filtered = items.where((i) {
-                  if (_categoryFilter != null &&
-                      i.category != _categoryFilter) {
+                  if (_categoryFilter.isNotEmpty &&
+                      !_categoryFilter.contains(i.category)) {
                     return false;
                   }
                   if (_dateFilter != null) {
@@ -176,18 +195,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                               for (final item in entry.value) ...[
                                 ExpenseRow(
                                   item: item,
-                                  onTap: () {
-                                    if (item.receiptId != null) {
-                                      context.push(
-                                        '/receipt/${item.receiptId}',
-                                      );
-                                    } else {
-                                      context.push(
-                                        '/manual-entry',
-                                        extra: item,
-                                      );
-                                    }
-                                  },
+                                  // Editing an EXPENSE is the same job
+                                  // whether it came from a receipt or was
+                                  // typed in, so both open the same editor.
+                                  // The receipt behind it stays reachable
+                                  // from a link inside that screen.
+                                  onTap: () => context.push(
+                                    '/manual-entry',
+                                    extra: item,
+                                  ),
                                 ),
                                 if (item != entry.value.last)
                                   const Divider(height: 1),

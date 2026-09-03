@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/category.dart';
@@ -17,16 +18,43 @@ enum _Period { week, month, year }
 
 extension on _Period {
   String get label => switch (this) {
-    _Period.week => 'This Week',
-    _Period.month => 'This Month',
-    _Period.year => 'This Year',
+    _Period.week => 'Week',
+    _Period.month => 'Month',
+    _Period.year => 'Year',
   };
 
-  DateRange range(DateTime now) => switch (this) {
-    _Period.week => DateRange.thisWeek(now),
-    _Period.month => DateRange.thisMonth(now),
-    _Period.year => DateRange.thisYear(now),
+  /// The period containing [anchor]. Stepping the anchor backwards is how
+  /// past months are reached — chosen over a free-form date picker because
+  /// spending is compared period against period, and "vs last month" only
+  /// means something between two calendar months.
+  DateRange range(DateTime anchor) => switch (this) {
+    _Period.week => DateRange.thisWeek(anchor),
+    _Period.month => DateRange.thisMonth(anchor),
+    _Period.year => DateRange.thisYear(anchor),
   };
+
+  DateTime step(DateTime anchor, int by) => switch (this) {
+    _Period.week => anchor.add(Duration(days: 7 * by)),
+    // Day 1 avoids the 31st-of-the-month trap: DateTime(2026, 3, 31) minus a
+    // month is not a date, and Dart would roll it into March.
+    _Period.month => DateTime(anchor.year, anchor.month + by, 1),
+    _Period.year => DateTime(anchor.year + by, anchor.month, 1),
+  };
+
+  /// What to call the period the anchor sits in.
+  String title(DateTime anchor) {
+    final now = DateTime.now();
+    final current = range(now).start == range(anchor).start;
+    return switch (this) {
+      _Period.week => current
+          ? 'This week'
+          : '${DateFormat('d MMM').format(range(anchor).start)} – '
+              '${DateFormat('d MMM').format(range(anchor).end)}',
+      _Period.month =>
+        current ? 'This month' : DateFormat('MMMM yyyy').format(anchor),
+      _Period.year => current ? 'This year' : DateFormat('yyyy').format(anchor),
+    };
+  }
 }
 
 /// Plain-language explanation of what each [HealthScoreMetric.id] measures,
@@ -76,8 +104,16 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   _Period _period = _Period.month;
+
+  /// Any day inside the period being viewed. Stepping this is what moves
+  /// between months; it never goes past the current period, because there is
+  /// no spending recorded in the future.
+  DateTime _anchor = DateTime.now();
   Category? _drillCategory;
   String? _drillSubcategory;
+
+  bool get _isCurrentPeriod =>
+      _period.range(_anchor).start == _period.range(DateTime.now()).start;
 
   void _resetDrillDown() {
     _drillCategory = null;
@@ -86,7 +122,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final range = _period.range(DateTime.now());
+    final range = _period.range(_anchor);
     final healthAsync = ref.watch(healthScoreProvider(range));
     final byCategoryAsync = ref.watch(spendingByCategoryProvider(range));
     final bySubcategoryAsync = _drillCategory == null
@@ -100,7 +136,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final trendAsync = ref.watch(spendingTrendProvider(range));
     final insightAsync = ref.watch(insightProvider(range));
     final itemsAsync = ref.watch(
-      expenseItemsProvider((range: range, cat: _drillCategory)),
+      expenseItemsProvider((
+        range: range,
+        cats: _drillCategory == null ? null : {_drillCategory!},
+      )),
     );
 
     return Scaffold(
@@ -116,8 +155,44 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             selected: {_period},
             onSelectionChanged: (s) => setState(() {
               _period = s.first;
+              // Switching granularity keeps you in "now" rather than
+              // stranding you in, say, the 37th week of last year.
+              _anchor = DateTime.now();
               _resetDrillDown();
             }),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Previous',
+                onPressed: () => setState(() {
+                  _anchor = _period.step(_anchor, -1);
+                  _resetDrillDown();
+                }),
+              ),
+              Expanded(
+                child: Text(
+                  _period.title(_anchor),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Next',
+                // Disabled at the current period: there is nothing recorded
+                // in the future, and an empty chart reads as a bug.
+                onPressed: _isCurrentPeriod
+                    ? null
+                    : () => setState(() {
+                          _anchor = _period.step(_anchor, 1);
+                          _resetDrillDown();
+                        }),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
           healthAsync.when(
@@ -179,7 +254,18 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                 ],
                                 pieTouchData: PieTouchData(
                                   touchCallback: (event, response) {
-                                    if (!event.isInterestedForInteractions ||
+                                    // Only a completed tap navigates.
+                                    //
+                                    // isInterestedForInteractions is true for
+                                    // pan/drag events as well, so using it
+                                    // here meant the drill-down fired the
+                                    // instant a finger landed on the chart —
+                                    // scrolling the page over the donut threw
+                                    // you into whichever slice you happened
+                                    // to touch. FlTapUpEvent only arrives
+                                    // when the finger goes down and lifts
+                                    // without dragging.
+                                    if (event is! FlTapUpEvent ||
                                         response?.touchedSection == null) {
                                       return;
                                     }
@@ -337,7 +423,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                   ],
                                   pieTouchData: PieTouchData(
                                     touchCallback: (event, response) {
-                                      if (!event.isInterestedForInteractions ||
+                                      // Tap-only; see the note on the
+                                      // category donut above.
+                                      if (event is! FlTapUpEvent ||
                                           response?.touchedSection == null) {
                                         return;
                                       }
@@ -637,13 +725,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       for (final item in items) ...[
                         ExpenseRow(
                           item: item,
-                          onTap: () {
-                            if (item.receiptId != null) {
-                              context.push('/receipt/${item.receiptId}');
-                            } else {
-                              context.push('/manual-entry', extra: item);
-                            }
-                          },
+                          // Same editor for every expense; the receipt
+                          // behind a scanned one is linked from inside it.
+                          onTap: () =>
+                              context.push('/manual-entry', extra: item),
                         ),
                         if (item != items.last) const Divider(height: 1),
                       ],

@@ -43,3 +43,15 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# --- Firebase / signing -----------------------------------------------------
+# Matches server/.gitignore, which lists these under "NEVER commit these".
+# The Android key inside google-services.json is restricted by package name
+# and SHA-1, so it is not a password — but the project's convention is to keep
+# Firebase config out of the repo, and a fresh clone pulls it from the
+# Firebase console instead.
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+*.keystore
+*.jks
+android/key.properties

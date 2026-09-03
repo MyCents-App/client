@@ -1,8 +1,14 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../config/app_config.dart';
+import '../../models/receipt.dart';
+import '../../theme/app_colors.dart';
+import '../../providers/capture_session_provider.dart';
 
 const sampleReceipts = [
   ('mcdonalds', "McDonald's"),
@@ -11,24 +17,89 @@ const sampleReceipts = [
   ('cafeamazon', 'Cafe Amazon'),
 ];
 
-class CaptureScreen extends StatelessWidget {
-  const CaptureScreen({super.key});
+class CaptureScreen extends ConsumerStatefulWidget {
+  const CaptureScreen({super.key, this.addingPage = false, this.source});
 
-  Future<void> _pickFromPicker(BuildContext context, ImageSource source) async {
-    // The prototype never reads real image bytes — picking (camera or
-    // gallery) just advances the flow with a random pre-baked sample.
-    try {
-      await ImagePicker().pickImage(source: source);
-    } catch (_) {
-      // No camera/gallery available on this emulator/device — fine, the
-      // prototype doesn't need the actual bytes.
-    }
-    if (!context.mounted) return;
-    final sampleId = sampleReceipts[Random().nextInt(sampleReceipts.length)].$1;
-    context.push('/capture/confirm', extra: sampleId);
+  /// 'gallery' opens the photo picker instead of the camera.
+  final String? source;
+
+  /// True when this screen was pushed from "Add another page" on the
+  /// confirm screen, rather than as the first photo of a new receipt.
+  final bool addingPage;
+
+  @override
+  ConsumerState<CaptureScreen> createState() => _CaptureScreenState();
+}
+
+class _CaptureScreenState extends ConsumerState<CaptureScreen> {
+  /// True once the camera has been opened automatically. Cancelling it must
+  /// land on the options below rather than reopening it, or the user is
+  /// trapped in a camera they cannot dismiss.
+  bool _autoOpened = false;
+
+  bool get addingPage => widget.addingPage;
+
+  @override
+  void initState() {
+    super.initState();
+    // Go straight to the camera.
+    //
+    // The frame below is a mock viewfinder — it never showed a live preview,
+    // because the photo is taken by the system camera via ImagePicker. Making
+    // the user tap a fake shutter to reach the real camera was an extra step
+    // that showed them a picture of a camera instead of a camera. It stays as
+    // the fallback surface for gallery/retry once the camera is dismissed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _autoOpened) return;
+      setState(() => _autoOpened = true);
+      _pickFromPicker(
+        context,
+        ref,
+        widget.source == 'gallery'
+            ? ImageSource.gallery
+            : ImageSource.camera,
+      );
+    });
   }
 
-  Future<void> _chooseSample(BuildContext context) async {
+  Future<void> _afterPick(
+    BuildContext context,
+    WidgetRef ref,
+    String sampleId, {
+    String? imagePath,
+  }) async {
+    final session = ref.read(captureSessionProvider) ?? CaptureSession(mode: ReceiptMode.short);
+    ref.read(captureSessionProvider.notifier).state = session.copyWith(
+      sampleIds: [...session.sampleIds, sampleId],
+      imagePaths: [...session.imagePaths, imagePath],
+    );
+    if (!context.mounted) return;
+    if (addingPage) {
+      context.pop();
+    } else {
+      context.push('/capture/confirm');
+    }
+  }
+
+  Future<void> _pickFromPicker(BuildContext context, WidgetRef ref, ImageSource source) async {
+    // A real photo is captured/picked and carried through the flow for
+    // display, but there's no real OCR backend yet — the item/price data
+    // shown later is still a plausible simulated result, not read from
+    // this photo.
+    XFile? photo;
+    try {
+      photo = await ImagePicker().pickImage(source: source, imageQuality: 85);
+    } catch (_) {
+      // No camera/gallery available on this emulator/device — fall back to
+      // a canned sample so the flow can still be exercised.
+    }
+    if (!context.mounted) return;
+    if (photo == null) return; // user cancelled the picker/camera
+    final sampleId = sampleReceipts[Random().nextInt(sampleReceipts.length)].$1;
+    await _afterPick(context, ref, sampleId, imagePath: photo.path);
+  }
+
+  Future<void> _chooseSample(BuildContext context, WidgetRef ref) async {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -72,131 +143,90 @@ class CaptureScreen extends StatelessWidget {
       ),
     );
     if (chosen != null && context.mounted) {
-      context.push('/capture/confirm', extra: chosen);
+      await _afterPick(context, ref, chosen);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // No fake viewfinder.
+    //
+    // The old screen drew corner markers on a black rectangle to look like a
+    // camera, but it never showed a live preview — the photo is taken by the
+    // system camera. Once the camera opens automatically, that mock is just a
+    // confusing thing to come back to. This is an honest chooser instead:
+    // it says what it is, and it is what you land on when you dismiss the
+    // camera or come back from the confirm screen.
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        title: const Text('Scan Receipt'),
+        title: Text(addingPage ? 'Add Another Page' : 'Add a Receipt'),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(color: const Color(0xFF15151C)),
-                Padding(
-                  padding: const EdgeInsets.all(36),
-                  child: AspectRatio(
-                    aspectRatio: 3 / 4,
-                    child: CustomPaint(painter: _CornerMarkerPainter()),
-                  ),
-                ),
-                const Positioned(
-                  bottom: 24,
-                  child: Text(
-                    'Align the receipt within the frame',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            color: Colors.black,
-            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 24),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _iconButton(
-                      icon: Icons.photo_library_outlined,
-                      label: 'Gallery',
-                      onTap: () =>
-                          _pickFromPicker(context, ImageSource.gallery),
-                    ),
-                    GestureDetector(
-                      onTap: () => _pickFromPicker(context, ImageSource.camera),
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 4),
-                        ),
-                        child: Container(
-                          margin: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    _iconButton(
-                      icon: Icons.receipt_outlined,
-                      label: 'Sample',
-                      onTap: () => _chooseSample(context),
-                    ),
-                  ],
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 8),
+              Icon(Icons.receipt_long_outlined,
+                  size: 64, color: AppColors.primary.withValues(alpha: 0.5)),
+              const SizedBox(height: 16),
+              Text(
+                addingPage
+                    ? 'Photograph the next part of the receipt.'
+                    : 'Take a photo of your receipt, or pick one you already have.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 13.5, height: 1.4),
+              ),
+              if (addingPage) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  // Order is load-bearing: pages are OCR'd separately and
+                  // joined in the order sent, so an item split across the
+                  // tear rejoins only if they arrive in sequence.
+                  'Keep the pages in order — top of the receipt first.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: AppColors.textSecondary, fontSize: 12.5),
                 ),
               ],
-            ),
+              const Spacer(),
+              ElevatedButton.icon(
+                onPressed: () =>
+                    _pickFromPicker(context, ref, ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Take a photo'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    _pickFromPicker(context, ref, ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Upload from gallery'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+              // Sample receipts only make sense without a real engine: they
+              // are bundled assets with no photo behind them, so the real
+              // extraction path has nothing to send.
+              if (!AppConfig.hasEngine) ...[
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => _chooseSample(context, ref),
+                  child: const Text('Use a sample receipt'),
+                ),
+              ],
+              const SizedBox(height: 8),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
-
-  Widget _iconButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Column(
-      children: [
-        IconButton(
-          onPressed: onTap,
-          icon: Icon(icon, color: Colors.white, size: 28),
-        ),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
-        ),
-      ],
-    );
-  }
-}
-
-class _CornerMarkerPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    const len = 28.0;
-
-    void corner(Offset origin, Offset dx, Offset dy) {
-      canvas.drawLine(origin, origin + dx, paint);
-      canvas.drawLine(origin, origin + dy, paint);
-    }
-
-    corner(const Offset(0, 0), const Offset(len, 0), const Offset(0, len));
-    corner(Offset(size.width, 0), Offset(-len, 0), const Offset(0, len));
-    corner(Offset(0, size.height), const Offset(len, 0), Offset(0, -len));
-    corner(Offset(size.width, size.height), Offset(-len, 0), Offset(0, -len));
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -32,7 +32,16 @@ class MockRepository implements MyCentsRepository {
       ...SeedData.buildStandaloneItems(now),
       for (final r in _receipts) ...r.items,
     ];
+
+    final (incomingSplit, incomingNotification) = SeedData.buildIncomingShare(now);
+    _splits.add(incomingSplit);
+    _notifications.insert(0, incomingNotification);
   }
+
+  /// Fixed mock UID — `login`/`register` always resolve to this user, so
+  /// it doubles as "who am I" when deciding which side of an assignment
+  /// (assignee vs. original sharer) the current session represents.
+  static const _myId = 'user-1';
 
   AppUser? _currentUser;
   late List<Friend> _friends;
@@ -48,27 +57,21 @@ class MockRepository implements MyCentsRepository {
   AppUser? get currentUser => _currentUser;
 
   @override
-  Future<AppUser> login(String email, String password) async {
+  Future<AppUser> signInWithGoogleAccount({
+    required String email,
+    required String? displayName,
+    required String? avatarUrl,
+  }) async {
     await Future.delayed(_delay);
-    if (email.trim().isEmpty || password.trim().isEmpty) {
-      throw ArgumentError('Email and password are required.');
-    }
-    _currentUser = SeedData.buildUser().copyWith();
-    return _currentUser!;
-  }
-
-  @override
-  Future<AppUser> register(
-      String email, String password, String displayName) async {
-    await Future.delayed(_delay);
-    if (email.trim().isEmpty || password.trim().isEmpty || displayName.trim().isEmpty) {
-      throw ArgumentError('All fields are required.');
-    }
+    final seeded = SeedData.buildUser();
     _currentUser = AppUser(
-      uid: _uuid.v4(),
+      uid: _myId,
       email: email,
-      displayName: displayName,
-      monthlyBudget: 15000,
+      displayName: (displayName == null || displayName.trim().isEmpty)
+          ? seeded.displayName
+          : displayName,
+      avatarUrl: avatarUrl,
+      monthlyBudget: seeded.monthlyBudget,
     );
     return _currentUser!;
   }
@@ -88,6 +91,16 @@ class MockRepository implements MyCentsRepository {
   }
 
   @override
+  Future<AppUser> updateProfile({String? displayName, String? avatarUrl}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    _currentUser = _currentUser?.copyWith(
+      displayName: displayName,
+      avatarUrl: avatarUrl,
+    );
+    return _currentUser!;
+  }
+
+  @override
   Future<List<Receipt>> getReceipts() async {
     await Future.delayed(_delay);
     return List.unmodifiable(_receipts..sort((a, b) => b.date.compareTo(a.date)));
@@ -100,21 +113,24 @@ class MockRepository implements MyCentsRepository {
   }
 
   @override
-  Future<List<ExpenseItem>> getExpenseItems({DateRange? range, Category? cat}) async {
+  Future<List<ExpenseItem>> getExpenseItems({DateRange? range, Set<Category>? cats}) async {
     await Future.delayed(_delay);
     return _items.where((i) {
       if (range != null && !range.contains(i.date)) return false;
-      if (cat != null && i.category != cat) return false;
+      if (cats != null && cats.isNotEmpty && !cats.contains(i.category)) {
+        return false;
+      }
       return true;
     }).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
   }
 
   @override
-  Future<void> addManualExpense(ExpenseItem item) async {
+  Future<ExpenseItem> addManualExpense(ExpenseItem item) async {
     await Future.delayed(_delay);
-    _items.add(item);
+    _items.add(item);    return item;
   }
+
 
   @override
   Future<void> updateExpenseItem(ExpenseItem item) async {
@@ -138,9 +154,19 @@ class MockRepository implements MyCentsRepository {
   }
 
   @override
-  Future<Receipt> processReceipt({String? sampleId}) async {
-    await Future.delayed(const Duration(milliseconds: 2800));
-    final receipt = MockScan.buildResult(sampleId: sampleId);
+  Future<ExtractionDraft> extractReceipt({
+    required List<String> sampleIds,
+    required ReceiptMode mode,
+    List<String?>? imagePaths,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 1200));
+    return MockScan.buildDraft(sampleIds: sampleIds, mode: mode, imagePaths: imagePaths);
+  }
+
+  @override
+  Future<Receipt> categorizeReceipt(ExtractionDraft draft) async {
+    await Future.delayed(const Duration(milliseconds: 1200));
+    final receipt = MockScan.buildFromDraft(draft);
     _receipts.add(receipt);
     return receipt;
   }
@@ -398,14 +424,13 @@ class MockRepository implements MyCentsRepository {
 
     // Give the demo some life: mock a couple of members responding already.
     for (var i = 0; i < split.itemAssignments.length; i++) {
+      final a = split.itemAssignments[i];
+      if (a.memberId == _myId) continue; // never auto-respond on the user's behalf
       if (i % 3 == 1) {
-        split.itemAssignments[i].responseStatus = ResponseStatus.accepted;
+        _applyResponse(split, a, true, isSecondRound: false);
       } else if (i % 5 == 4) {
-        split.itemAssignments[i].responseStatus = ResponseStatus.rejected;
+        _applyResponse(split, a, false, isSecondRound: false);
       }
-    }
-    if (split.allResponded) {
-      split.status = SplitStatus.settled;
     }
   }
 
@@ -425,6 +450,156 @@ class MockRepository implements MyCentsRepository {
     }
   }
 
+  BillSplit _splitForAssignment(String assignmentId) =>
+      _splits.firstWhere((s) => s.itemAssignments.any((a) => a.id == assignmentId));
+
+  @override
+  Future<Assignment> getAssignment(String assignmentId) async {
+    await Future.delayed(_delay);
+    final split = _splitForAssignment(assignmentId);
+    return split.itemAssignments.firstWhere((a) => a.id == assignmentId);
+  }
+
+  @override
+  Future<void> respondToAssignment(String assignmentId, bool accept) async {
+    await Future.delayed(_delay);
+    final split = _splitForAssignment(assignmentId);
+    final assignment = split.itemAssignments.firstWhere((a) => a.id == assignmentId);
+    final isSecondRound = assignment.responseStatus == ResponseStatus.insisted;
+    _applyResponse(split, assignment, accept, isSecondRound: isSecondRound);
+  }
+
+  @override
+  Future<void> reassignAssignment(String assignmentId, String newMemberId) async {
+    await Future.delayed(_delay);
+    final split = _splitForAssignment(assignmentId);
+    final assignment = split.itemAssignments.firstWhere((a) => a.id == assignmentId);
+    assignment.memberId = newMemberId;
+    assignment.responseStatus = ResponseStatus.pending;
+    if (split.status == SplitStatus.settled) {
+      split.status = SplitStatus.pending;
+    }
+  }
+
+  @override
+  Future<void> insistAssignment(String assignmentId) async {
+    await Future.delayed(_delay);
+    final split = _splitForAssignment(assignmentId);
+    final assignment = split.itemAssignments.firstWhere((a) => a.id == assignmentId);
+    assignment.responseStatus = ResponseStatus.insisted;
+    // Mock the assignee's second look — a real backend would wait for their
+    // actual response and notify them instead of deciding on their behalf.
+    final accept = assignment.id.hashCode.isEven;
+    _applyResponse(split, assignment, accept, isSecondRound: true);
+  }
+
+  @override
+  Future<void> discardAssignment(String assignmentId) async {
+    await Future.delayed(_delay);
+    final split = _splitForAssignment(assignmentId);
+    final assignment =
+        split.itemAssignments.firstWhere((a) => a.id == assignmentId);
+    assignment.responseStatus = ResponseStatus.discarded;
+    if (split.itemAssignments.every((a) =>
+        a.responseStatus == ResponseStatus.accepted ||
+        a.responseStatus == ResponseStatus.rejectedTwice ||
+        a.responseStatus == ResponseStatus.discarded)) {
+      split.status = SplitStatus.settled;
+    }
+  }
+
+  @override
+  Future<void> updateShareAmount(String assignmentId, double shareAmount) async {
+    await Future.delayed(_delay);
+    final split = _splitForAssignment(assignmentId);
+    final assignment =
+        split.itemAssignments.firstWhere((a) => a.id == assignmentId);
+    assignment.shareAmount = shareAmount;
+    if (assignment.responseStatus != ResponseStatus.discarded) {
+      assignment.responseStatus = ResponseStatus.pending;
+      split.status = SplitStatus.pending;
+    }
+  }
+
+  String _otherPartyName(BillSplit split, String memberId) {
+    if (memberId == _myId) return 'You';
+    final member = split.members.firstWhere(
+      (m) => m.id == memberId,
+      orElse: () => Friend(id: memberId, displayName: 'A friend', email: ''),
+    );
+    return member.displayName;
+  }
+
+  /// Applies one accept/reject decision to [assignment] and generates the
+  /// matching reciprocal notification, per the state machine documented on
+  /// [ResponseStatus].
+  void _applyResponse(
+    BillSplit split,
+    Assignment assignment,
+    bool accept, {
+    required bool isSecondRound,
+  }) {
+    final iAmAssignee = assignment.memberId == _myId;
+
+    void notify(NotificationType type, String text) {
+      _notifications.insert(
+        0,
+        AppNotification(
+          id: _uuid.v4(),
+          type: type,
+          text: text,
+          refId: split.id,
+          assignmentId: assignment.id,
+          merchantName: assignment.merchantName,
+          itemSummary: assignment.itemName,
+          amount: assignment.shareAmount,
+          fromName: _otherPartyName(split, iAmAssignee ? split.creatorId : assignment.memberId),
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+
+    if (accept) {
+      assignment.responseStatus = ResponseStatus.accepted;
+      if (iAmAssignee) {
+        _items.add(ExpenseItem(
+          id: _uuid.v4(),
+          name: assignment.itemName,
+          price: assignment.shareAmount,
+          category: Category.foodDining,
+          date: DateTime.now(),
+          matchStep: 1,
+          confidence: 1.0,
+        ));
+      } else {
+        final name = _otherPartyName(split, assignment.memberId);
+        notify(NotificationType.splitAccepted, '$name accepted ${assignment.itemName} from ${assignment.merchantName}.');
+      }
+    } else if (!isSecondRound) {
+      if (iAmAssignee) {
+        // I rejected a friend's share; mock the friend insisting right away
+        // since there's no second device here to show them the notification.
+        assignment.responseStatus = ResponseStatus.insisted;
+        final originator = _otherPartyName(split, split.creatorId);
+        notify(NotificationType.splitInsisted,
+            '$originator thinks this is correct — please take another look.');
+      } else {
+        assignment.responseStatus = ResponseStatus.rejectedOnce;
+        final name = _otherPartyName(split, assignment.memberId);
+        notify(NotificationType.splitRejectedOnce,
+            "$name didn't accept ${assignment.itemName} from ${assignment.merchantName}.");
+      }
+    } else {
+      assignment.responseStatus = ResponseStatus.rejectedTwice;
+      notify(NotificationType.splitUnresolved,
+          "No agreement on ${assignment.itemName} from ${assignment.merchantName} — it won't be added to either expense history.");
+    }
+
+    if (split.allResponded) {
+      split.status = SplitStatus.settled;
+    }
+  }
+
   @override
   Future<List<Friend>> searchUsers(String query) async {
     await Future.delayed(_delay);
@@ -435,6 +610,85 @@ class MockRepository implements MyCentsRepository {
             f.displayName.toLowerCase().contains(q) ||
             f.email.toLowerCase().contains(q))
         .toList();
+  }
+
+  @override
+Future<List<Friend>> getFriends() async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return List.unmodifiable(_friends);
+  }
+
+  @override
+  Future<void> removeFriend(String friendId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    _friends.removeWhere((f) => f.id == friendId || f.friendshipId == friendId);
+  }
+
+  @override
+  Future<BillSplit> shareItems({
+    String? receiptId,
+    required List<ItemShare> shares,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final split = BillSplit(
+      id: _uuid.v4(),
+      receiptId: receiptId ?? '',
+      creatorId: _currentUser?.uid ?? 'user-1',
+      members: [
+        // A null email is a "No one" share; it has no member to list.
+        for (final email
+            in shares.map((s) => s.assigneeEmail).nonNulls.toSet())
+          _friends.firstWhere(
+            (f) => f.email == email,
+            orElse: () => Friend(id: email, displayName: email, email: email),
+          ),
+      ],
+      itemAssignments: [
+        for (final s in shares)
+          Assignment(
+            id: _uuid.v4(),
+            splitId: '',
+            itemId: s.itemId,
+            itemName: '',
+            merchantName: '',
+            memberId: s.assigneeEmail == null
+                ? ''
+                : _friends
+                    .firstWhere((f) => f.email == s.assigneeEmail,
+                        orElse: () => Friend(
+                            id: s.assigneeEmail!,
+                            displayName: s.assigneeEmail!,
+                            email: s.assigneeEmail!))
+                    .id,
+            shareAmount: s.shareAmount ?? 0,
+            responseStatus: s.assigneeEmail == null
+                ? ResponseStatus.discarded
+                : ResponseStatus.pending,
+          ),
+      ],
+      status: SplitStatus.pending,
+    );
+    _splits.add(split);
+    return split;
+  }
+
+  @override
+    Future<Friend> addFriend(String email) async {
+    await Future.delayed(_delay);
+    final trimmed = email.trim();
+    final existing = _friends.where((f) => f.email.toLowerCase() == trimmed.toLowerCase());
+    if (existing.isNotEmpty) return existing.first;
+    final namePart = trimmed.split('@').first.replaceAll(RegExp(r'[._]'), ' ').trim();
+    final displayName = namePart.isEmpty
+        ? trimmed
+        : namePart
+            .split(' ')
+            .where((w) => w.isNotEmpty)
+            .map((w) => w[0].toUpperCase() + w.substring(1))
+            .join(' ');
+    final friend = Friend(id: _uuid.v4(), displayName: displayName.isEmpty ? trimmed : displayName, email: trimmed);
+    _friends.add(friend);
+    return friend;
   }
 
   @override
