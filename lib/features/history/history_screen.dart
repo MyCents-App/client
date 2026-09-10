@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../models/category.dart';
 import '../../models/expense_item.dart';
 import '../../providers/data_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/expense_row.dart';
 import '../../widgets/formatters.dart';
 
@@ -116,7 +116,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           _categoryFilter.remove(cat);
                         }
                       }),
-                      avatar: Icon(cat.icon, size: 15, color: cat.color),
+                      avatar: Icon(cat.icon, size: 15, color: cat.colorIn(context)),
                     ),
                   ),
               ],
@@ -155,10 +155,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 }).toList();
 
                 if (filtered.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Text(
                       'No transactions match your filters.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: context.palette.textSecondary),
                     ),
                   );
                 }
@@ -177,15 +177,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         padding: const EdgeInsets.only(top: 14, bottom: 4),
                         child: Text(
                           entry.key,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
                             fontWeight: FontWeight.w600,
                             fontSize: 12.5,
                           ),
                         ),
                       ),
                       Material(
-                        color: AppColors.surface,
+                        color: context.palette.surface,
                         borderRadius: BorderRadius.circular(16),
                         clipBehavior: Clip.antiAlias,
                         child: Padding(

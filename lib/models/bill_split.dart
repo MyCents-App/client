@@ -38,6 +38,20 @@ enum SplitStatus { draft, pending, settled }
 /// group and display such shares like any other member.
 const nobodyMemberId = '__nobody__';
 
+/// The pseudo-member standing for "nobody".
+///
+/// A share given to them is sent with no assigneeEmail, which the server
+/// stores as an assignment belonging to nobody — already `discarded`, since
+/// there is no account to notify and no answer to wait for. The amount still
+/// comes off the payer, which is the entire reason the option exists: the
+/// alternative was carrying a cost you did not incur, or deleting a line that
+/// is partly yours.
+final nobodyMember = Friend(
+  id: nobodyMemberId,
+  displayName: 'No one',
+  email: '',
+);
+
 enum ResponseStatus {
   pending,
   accepted,

@@ -7,7 +7,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../config/app_config.dart';
 import '../../models/receipt.dart';
-import '../../theme/app_colors.dart';
+import '../../providers/repository_providers.dart';
+import '../../theme/app_palette.dart';
 import '../../providers/capture_session_provider.dart';
 
 const sampleReceipts = [
@@ -39,9 +40,27 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
 
   bool get addingPage => widget.addingPage;
 
+  /// null while unknown, false once the engine has failed to answer /ready.
+  ///
+  /// Asked here rather than discovered after the shutter: the engine is a GPU
+  /// box behind a tunnel that is often off, and the old behaviour let someone
+  /// frame two pages of a long receipt before telling them nothing could read
+  /// it.
+  bool? _engineReady;
+
+  Future<void> _checkEngine() async {
+    try {
+      final ready = await ref.read(repositoryProvider).engineReady();
+      if (mounted) setState(() => _engineReady = ready);
+    } catch (_) {
+      if (mounted) setState(() => _engineReady = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _checkEngine();
     // Go straight to the camera.
     //
     // The frame below is a mock viewfinder — it never showed a live preview,
@@ -158,7 +177,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
     // it says what it is, and it is what you land on when you dismiss the
     // camera or come back from the confirm screen.
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       appBar: AppBar(
         title: Text(addingPage ? 'Add Another Page' : 'Add a Receipt'),
       ),
@@ -168,28 +187,78 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_engineReady == false) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: context.palette.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.cloud_off_rounded,
+                          size: 18, color: context.palette.warning),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'The receipt scanner is offline',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 13),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Photos will not be read right now. You can add '
+                              'this expense by hand instead.',
+                              style: TextStyle(
+                                  color: context.palette.textSecondary,
+                                  fontSize: 12.5,
+                                  height: 1.35),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: () => context.push('/manual-entry'),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: const Text('Add by hand'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               Icon(Icons.receipt_long_outlined,
-                  size: 64, color: AppColors.primary.withValues(alpha: 0.5)),
+                  size: 64, color: context.palette.primary.withValues(alpha: 0.5)),
               const SizedBox(height: 16),
               Text(
                 addingPage
                     ? 'Photograph the next part of the receipt.'
                     : 'Take a photo of your receipt, or pick one you already have.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 13.5, height: 1.4),
+                style: TextStyle(
+                    color: context.palette.textSecondary, fontSize: 13.5, height: 1.4),
               ),
               if (addingPage) ...[
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   // Order is load-bearing: pages are OCR'd separately and
                   // joined in the order sent, so an item split across the
                   // tear rejoins only if they arrive in sequence.
                   'Keep the pages in order — top of the receipt first.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      color: AppColors.textSecondary, fontSize: 12.5),
+                      color: context.palette.textSecondary, fontSize: 12.5),
                 ),
               ],
               const Spacer(),

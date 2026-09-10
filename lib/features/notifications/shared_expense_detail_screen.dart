@@ -6,7 +6,7 @@ import '../../models/bill_split.dart';
 import '../../models/friend.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 
@@ -81,8 +81,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Discard',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Discard',
+                style: TextStyle(color: context.palette.error)),
           ),
         ],
       ),
@@ -179,7 +179,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.store, color: AppColors.primary),
+                        Icon(Icons.store, color: context.palette.primary),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(a.merchantName,
@@ -197,7 +197,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               const SizedBox(height: 16),
               Text(
                 iAmAssignee ? 'Shared with you by $otherName' : 'Shared with $otherName',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 4),
               Text(_statusLabel(a.responseStatus),
@@ -249,14 +249,14 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                     TextButton(
                       onPressed: _busy ? null : _discard,
                       style: TextButton.styleFrom(
-                          foregroundColor: AppColors.error),
+                          foregroundColor: context.palette.error),
                       child: const Text("It isn't mine either — discard"),
                     ),
-                    const Text(
+                    Text(
                       "Reassign if you picked the wrong person, or ask them to take another "
                       "look if you're confident this is right. Discard if it is "
                       "neither of yours — the amount then counts for nobody.",
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+                      style: TextStyle(color: context.palette.textSecondary, fontSize: 11.5),
                     ),
                   ],
                 )
@@ -269,25 +269,25 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                     OutlinedButton(
                       onPressed: _busy ? null : _discard,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                        side: const BorderSide(color: AppColors.error),
+                        foregroundColor: context.palette.error,
+                        side: BorderSide(color: context.palette.error),
                       ),
                       child: const Text("It isn't mine either — discard"),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'They declined twice, so this share is currently counted '
                       'as yours. Discard it if it was never your spending — it '
                       'will then count for nobody, and the rest of the item '
                       'stays yours.',
                       style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 11.5),
+                          color: context.palette.textSecondary, fontSize: 11.5),
                     ),
                   ],
                 )
               else
-                const Text('No action needed right now.',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                Text('No action needed right now.',
+                    style: TextStyle(color: context.palette.textSecondary, fontSize: 13)),
             ],
           ),
         );

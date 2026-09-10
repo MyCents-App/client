@@ -21,6 +21,13 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
+    # Const widgets are skipped on rebuild rather than reconstructed. These
+    # were switched on after a palette migration stripped ~97 `const` tokens
+    # to unblock runtime colours, de-consting whole subtrees and costing
+    # scroll smoothness with nothing to flag it.
+    prefer_const_constructors: true
+    prefer_const_literals_to_create_immutables: true
+    prefer_const_declarations: true
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
 

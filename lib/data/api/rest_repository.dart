@@ -9,6 +9,7 @@ import '../../models/friend.dart';
 import '../../models/health_score.dart';
 import '../../models/rag_insight.dart';
 import '../../models/receipt.dart';
+import '../insight_builder.dart';
 import '../repository.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
@@ -135,6 +136,26 @@ class RestApiRepository implements MyCentsRepository {
       'subcategory': item.subCategory,
       'expenseDate': _iso(item.date),
     });
+  }
+
+  @override
+  Future<void> updateShareCategory(
+    String lineId, {
+    required Category category,
+    String? subCategory,
+  }) async {
+    // Category and subcategory ONLY. Sending name/price/expenseDate would be
+    // refused with a 422: on a share those belong to whoever paid.
+    await _api.patch('/api/v1/expenses/$lineId', body: {
+      'category': category.label,
+      'subcategory': subCategory,
+    });
+  }
+
+  @override
+  Future<bool> engineReady() async {
+    if (!AppConfig.hasEngine) return false;
+    return _engine.ready();
   }
 
   @override
@@ -303,27 +324,46 @@ class RestApiRepository implements MyCentsRepository {
 
   @override
   Future<RagInsight> getInsight(DateRange range) async {
-    // Not implemented server-side: the RAG endpoint needs an LLM key and a
-    // decision about the advisor's "no API in production" rule. Rather than
-    // fabricate an insight or crash the Analytics screen, this states one
-    // true thing derived from the user's real figures.
-    final totals = await spendingByCategory(range);
-    final period = '${_iso(range.start)} to ${_iso(range.end)}';
-    if (totals.isEmpty) {
-      return RagInsight(
-        id: 'insight-empty',
-        period: period,
-        text: 'No spending recorded for this period yet.',
-      );
+    // Not RAG, and deliberately not an LLM: the advisor's "no API in
+    // production" rule is the same constraint that drove the self-hosted
+    // extraction engine. These are rules over figures the app already has.
+    //
+    // The comparison window comes from the server's summary rather than being
+    // recomputed here — it means "the same stage of the previous period"
+    // (on 10 Sep, Aug 1-10, not the preceding ten days), and two different
+    // definitions of "last month" in one app would be worse than none.
+    final summary = await _api.get('/api/v1/analytics/summary', query: {
+      'dateFrom': _iso(range.start),
+      'dateTo': _iso(range.end),
+    }) as Map<String, dynamic>;
+
+    final previousRange = DateRange(
+      DateTime.parse(summary['previousFrom'] as String),
+      DateTime.parse(summary['previousTo'] as String),
+    );
+
+    final byCategory = await spendingByCategory(range);
+    Map<Category, double> previousByCategory = const {};
+    try {
+      previousByCategory = await spendingByCategory(previousRange);
+    } catch (_) {
+      // A missing comparison costs one sentence, not the card.
     }
-    final top = totals.entries.reduce((a, b) => a.value >= b.value ? a : b);
-    final total = totals.values.fold<double>(0, (sum, v) => sum + v);
-    final share = total > 0 ? (top.value / total * 100).round() : 0;
+
+    final facts = InsightFacts(
+      range: range,
+      now: DateTime.now(),
+      total: Mappers.money(summary['total']),
+      previousTotal: Mappers.money(summary['previousTotal']),
+      budget: _currentUser?.monthlyBudget ?? 0,
+      byCategory: byCategory,
+      previousByCategory: previousByCategory,
+    );
+
     return RagInsight(
       id: 'insight-${_iso(range.start)}',
-      period: period,
-      text: '${top.key.label} is your largest category this period, '
-          'at $share% of what you spent.',
+      period: '${_iso(range.start)} to ${_iso(range.end)}',
+      text: buildInsightText(facts),
     );
   }
 

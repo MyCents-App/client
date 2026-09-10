@@ -135,14 +135,30 @@ class MockRepository implements MyCentsRepository {
   @override
   Future<void> updateExpenseItem(ExpenseItem item) async {
     await Future.delayed(_delay);
-    final existing = _items.firstWhere((i) => i.id == item.id);
-    existing.name = item.name;
-    existing.price = item.price;
-    existing.category = item.category;
-    existing.matchStep = item.matchStep;
-    existing.confidence = item.confidence;
-    existing.isCorrected = item.isCorrected;
+    // Replace wholesale rather than copying field by field. The only caller
+    // passes a full copyWith of the stored item, and the field-by-field
+    // version silently dropped whatever it forgot to list — which is exactly
+    // how an edited date used to be lost.
+    final index = _items.indexWhere((i) => i.id == item.id);
+    if (index == -1) return;
+    _items[index] = item;
   }
+
+  @override
+  Future<void> updateShareCategory(
+    String lineId, {
+    required Category category,
+    String? subCategory,
+  }) async {
+    await Future.delayed(_delay);
+    final index = _items.indexWhere((i) => i.id == lineId);
+    if (index == -1) return;
+    _items[index] = _items[index]
+        .copyWith(category: category, subCategory: subCategory);
+  }
+
+  @override
+  Future<bool> engineReady() async => true;
 
   @override
   Future<void> deleteExpenseItem(String id) async {

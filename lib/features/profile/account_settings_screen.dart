@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api/api_exception.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 
 /// Edit the profile fields the user owns.
 ///
@@ -119,20 +119,20 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.textSecondary.withValues(alpha: 0.08),
+                color: context.palette.textSecondary.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.info_outline,
-                      size: 18, color: AppColors.textSecondary),
-                  SizedBox(width: 8),
+                      size: 18, color: context.palette.textSecondary),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Your display name is a label, not an identity — changing '
                       'it never affects who can share expenses with you.',
                       style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 12.5),
+                          color: context.palette.textSecondary, fontSize: 12.5),
                     ),
                   ),
                 ],

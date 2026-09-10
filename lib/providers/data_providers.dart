@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_notification.dart';
@@ -10,8 +11,43 @@ import '../models/rag_insight.dart';
 import '../models/receipt.dart';
 import 'repository_providers.dart';
 
-final expenseItemsProvider = FutureProvider.autoDispose
-    .family<List<ExpenseItem>, ({DateRange? range, Set<Category>? cats})>(
+/// The key for [expenseItemsProvider].
+///
+/// This is a class rather than a record because the filter is a `Set`, and
+/// Dart sets compare by IDENTITY — `{foodDining} == {foodDining}` is false.
+/// A record key holding one therefore differed on every rebuild, so an
+/// autoDispose family handed back a brand-new provider each time, which
+/// started loading, rebuilt the widget, and created another. The drill-down
+/// list spun forever; the unfiltered case was fine only because `null` does
+/// compare equal to itself.
+@immutable
+class ExpenseQuery {
+  const ExpenseQuery({this.range, this.cats});
+
+  final DateRange? range;
+  final Set<Category>? cats;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ExpenseQuery &&
+      other.range == range &&
+      _sameCats(other.cats, cats);
+
+  @override
+  int get hashCode => Object.hash(
+        range,
+        cats == null ? null : Object.hashAllUnordered(cats!),
+      );
+
+  static bool _sameCats(Set<Category>? a, Set<Category>? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    return a.length == b.length && a.containsAll(b);
+  }
+}
+
+final expenseItemsProvider =
+    FutureProvider.autoDispose.family<List<ExpenseItem>, ExpenseQuery>(
         (ref, args) async {
   ref.watch(dataRevisionProvider);
   final repo = ref.watch(repositoryProvider);

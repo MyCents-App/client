@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/bill_split.dart';
 import '../../providers/data_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 
@@ -34,8 +34,8 @@ class SplitSummaryScreen extends ConsumerWidget {
                           ? Icons.check_circle
                           : Icons.hourglass_top,
                       color: split.status == SplitStatus.settled
-                          ? AppColors.success
-                          : AppColors.warning,
+                          ? context.palette.success
+                          : context.palette.warning,
                     ),
                     const SizedBox(width: 10),
                     Text(
@@ -46,23 +46,23 @@ class SplitSummaryScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Text(
                   "MyCents tracks who owes what for visibility only — it doesn't "
                   'handle payments or settlement. Tap an item to see the full '
                   'exchange or act on it.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                  style: TextStyle(color: context.palette.textSecondary, fontSize: 12),
                 ),
               ),
               const SizedBox(height: 20),
               const Text('Items',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'How each item breaks down. The shares plus your own portion '
                 'add up to what the item cost.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: context.palette.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 8),
               for (final itemId in split.itemIds)
@@ -89,8 +89,8 @@ class SplitSummaryScreen extends ConsumerWidget {
                                   Text(member.displayName,
                                       style: const TextStyle(fontWeight: FontWeight.w600)),
                                   Text(member.email,
-                                      style: const TextStyle(
-                                          color: AppColors.textSecondary, fontSize: 12)),
+                                      style: TextStyle(
+                                          color: context.palette.textSecondary, fontSize: 12)),
                                 ],
                               ),
                             ),
@@ -111,8 +111,8 @@ class SplitSummaryScreen extends ConsumerWidget {
                                   ),
                                   _StatusChip(status: a.responseStatus),
                                   const SizedBox(width: 4),
-                                  const Icon(Icons.chevron_right,
-                                      size: 16, color: AppColors.textSecondary),
+                                  Icon(Icons.chevron_right,
+                                      size: 16, color: context.palette.textSecondary),
                                 ],
                               ),
                             ),
@@ -217,12 +217,12 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, label) = switch (status) {
-      ResponseStatus.pending => (AppColors.warning, 'Pending'),
-      ResponseStatus.accepted => (AppColors.success, 'Accepted'),
-      ResponseStatus.rejectedOnce => (AppColors.error, "Didn't accept"),
-      ResponseStatus.insisted => (AppColors.warning, 'Asked again'),
-      ResponseStatus.rejectedTwice => (AppColors.textSecondary, 'Unresolved'),
-      ResponseStatus.discarded => (AppColors.textSecondary, "Nobody's"),
+      ResponseStatus.pending => (context.palette.warning, 'Pending'),
+      ResponseStatus.accepted => (context.palette.success, 'Accepted'),
+      ResponseStatus.rejectedOnce => (context.palette.error, "Didn't accept"),
+      ResponseStatus.insisted => (context.palette.warning, 'Asked again'),
+      ResponseStatus.rejectedTwice => (context.palette.textSecondary, 'Unresolved'),
+      ResponseStatus.discarded => (context.palette.textSecondary, "Nobody's"),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

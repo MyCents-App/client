@@ -9,7 +9,7 @@ import '../../models/friend.dart';
 import '../../models/receipt.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
@@ -49,11 +49,46 @@ class _ReviewBody extends ConsumerStatefulWidget {
 
 class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   final List<Friend> _members = [];
-  final Map<String, Set<String>> _itemShares = {}; // itemId -> {_meId, ...friend ids}
 
-  Set<String> _sharesFor(String itemId) => _itemShares[itemId] ?? {_meId};
+  /// itemId -> memberId -> share amount, where null means "no explicit
+  /// amount, let the server divide the item evenly". Keeping null distinct
+  /// from a computed number matters: the even-split arithmetic lives on the
+  /// server, and duplicating it here would fork the rounding rule.
+  final Map<String, Map<String, double?>> _itemShares = {};
 
-  Future<void> _addMember(void Function(void Function()) setSheetState, Set<String> selected) async {
+  Map<String, double?> _sharesFor(String itemId) =>
+      _itemShares[itemId] ?? {_meId: null};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFriends();
+  }
+
+  /// Your friends, up front.
+  ///
+  /// The picker used to start empty and fill only from `searchUsers`, which
+  /// is exact-email-only by design (a directory answering prefixes would let
+  /// any account enumerate the user base) — so an existing friend did not
+  /// appear until their whole address was typed. The friends list is the
+  /// right source for people you already know.
+  Future<void> _loadFriends() async {
+    try {
+      final friends = await ref.read(repositoryProvider).getFriends();
+      if (!mounted) return;
+      setState(() {
+        for (final f in friends) {
+          if (!_members.any((m) => m.id == f.id)) _members.add(f);
+        }
+      });
+    } catch (_) {
+      // Not fatal: 'Add someone' still resolves a person by email.
+    }
+  }
+
+  Future<void> _addMember(
+      void Function(void Function()) setSheetState,
+      Map<String, double?> selected) async {
     final controller = TextEditingController();
     final repo = ref.read(repositoryProvider);
     List<Friend> results = await repo.searchUsers('');
@@ -126,106 +161,243 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
       if (!_members.any((m) => m.id == chosen.id)) {
         setState(() => _members.add(chosen));
       }
-      selected.add(chosen.id);
+      // null = no explicit amount yet; the row's field starts blank.
+      selected[chosen.id] = null;
       setSheetState(() {});
     }
   }
 
   Future<void> _assignItem(ExpenseItem item) async {
-    final selected = _sharesFor(item.id).toSet();
+    // Working copy, committed only on Done, so Cancel really cancels.
+    final selected = Map<String, double?>.from(_sharesFor(item.id));
+    // Seeded separately from `selected` because a TextFormField's
+    // initialValue is read once: rebuilding it from the live value on every
+    // keystroke would fight the cursor.
+    final seeded = <String, String>{
+      for (final e in selected.entries)
+        if (e.value != null) e.key: e.value!.toStringAsFixed(2),
+    };
+
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Who shares "${item.name}"?',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                ),
-              ),
-              CheckboxListTile(
-                value: selected.contains(_meId),
-                secondary: const CircleAvatar(child: Icon(Icons.person, size: 18)),
-                title: const Text('Me'),
-                onChanged: (v) => setSheetState(() {
-                  if (v == true) {
-                    selected.add(_meId);
-                  } else {
-                    selected.remove(_meId);
-                  }
-                }),
-              ),
-              for (final m in _members)
-                CheckboxListTile(
-                  value: selected.contains(m.id),
-                  secondary: CircleAvatar(child: Text(m.displayName[0])),
-                  title: Text(m.displayName),
-                  subtitle: Text(m.email),
+        builder: (ctx, setSheetState) {
+          // What the payer is handing to other people. The payer's own line
+          // is `price - sum(shares)` with nothing clamping it server-side, so
+          // over-assigning would give them a NEGATIVE line and corrupt every
+          // total the item touches. The server 422s; catching it here says so
+          // before the user has confirmed the whole receipt.
+          final assignedAway = selected.entries
+              .where((e) => e.key != _meId)
+              .fold(0.0, (sum, e) => sum + (e.value ?? 0));
+          final over = assignedAway > item.price + 0.001;
+
+          Widget amountField(String id, String who) => Padding(
+                padding: const EdgeInsets.fromLTRB(56, 0, 20, 12),
+                child: TextFormField(
+                  key: ValueKey('share-${item.id}-$id'),
+                  initialValue: seeded[id],
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixText: '฿ ',
+                    labelText: "$who's share",
+                    hintText: 'even split',
+                    helperText: selected[id] == null
+                        ? 'Blank = an even slice of the item'
+                        : null,
+                  ),
                   onChanged: (v) => setSheetState(() {
-                    if (v == true) {
-                      selected.add(m.id);
-                    } else {
-                      selected.remove(m.id);
-                    }
+                    final t = v.trim();
+                    selected[id] = t.isEmpty ? null : double.tryParse(t);
                   }),
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: TextButton.icon(
-                    onPressed: () => _addMember(setSheetState, selected),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add someone'),
+              );
+
+          return SafeArea(
+            child: Padding(
+              // Lift the sheet above the keyboard while an amount is typed.
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Who shares "${item.name}"?',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 16)),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Item costs ฿${item.price.toStringAsFixed(2)}. '
+                            'Leave an amount blank to split evenly.',
+                            style: TextStyle(
+                                color: context.palette.textSecondary,
+                                fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        CheckboxListTile(
+                          value: selected.containsKey(_meId),
+                          secondary: const CircleAvatar(
+                              child: Icon(Icons.person, size: 18)),
+                          title: const Text('Me'),
+                          onChanged: (v) => setSheetState(() {
+                            if (v == true) {
+                              selected[_meId] = null;
+                            } else {
+                              selected.remove(_meId);
+                            }
+                          }),
+                        ),
+                        // Present for the same reason it is on the split
+                        // screen: a receipt routinely carries a line that is
+                        // not yours, and without this the only escape was
+                        // deleting the whole item.
+                        CheckboxListTile(
+                          value: selected.containsKey(nobodyMemberId),
+                          secondary: const CircleAvatar(
+                              child: Icon(Icons.block, size: 18)),
+                          title: const Text('No one'),
+                          subtitle: const Text(
+                            "Not yours — the amount leaves your spending and "
+                            "is counted as nobody's.",
+                          ),
+                          onChanged: (v) => setSheetState(() {
+                            if (v == true) {
+                              selected[nobodyMemberId] = null;
+                            } else {
+                              selected.remove(nobodyMemberId);
+                              seeded.remove(nobodyMemberId);
+                            }
+                          }),
+                        ),
+                        if (selected.containsKey(nobodyMemberId))
+                          amountField(nobodyMemberId, 'No one'),
+                        for (final m
+                            in _members.where((m) => m.id != nobodyMemberId))
+                          Column(
+                            children: [
+                              CheckboxListTile(
+                                value: selected.containsKey(m.id),
+                                secondary:
+                                    CircleAvatar(child: Text(m.displayName[0])),
+                                title: Text(m.displayName),
+                                subtitle: Text(m.email),
+                                onChanged: (v) => setSheetState(() {
+                                  if (v == true) {
+                                    selected[m.id] = null;
+                                  } else {
+                                    selected.remove(m.id);
+                                    seeded.remove(m.id);
+                                  }
+                                }),
+                              ),
+                              if (selected.containsKey(m.id))
+                                amountField(m.id, m.displayName),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (over)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline,
+                              size: 16, color: context.palette.error),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Shares add up to ฿${assignedAway.toStringAsFixed(2)}, '
+                              'more than the item costs.',
+                              style: TextStyle(
+                                  color: context.palette.error, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        onPressed: () => _addMember(setSheetState, selected),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add someone'),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: ElevatedButton(
+                      onPressed: over ? null : () => Navigator.pop(ctx),
+                      child: const Text('Done'),
+                    ),
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Done'),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
     setState(() {
-      _itemShares[item.id] = selected.isEmpty ? {_meId} : selected;
+      _itemShares[item.id] =
+          selected.isEmpty ? {_meId: null} : selected;
     });
   }
 
+  String _displayNameFor(String id) {
+    if (id == nobodyMemberId) return nobodyMember.displayName;
+    return _members.where((m) => m.id == id).firstOrNull?.displayName ?? 'Someone';
+  }
+
   Widget _sharedWithRow(ExpenseItem item) {
-    final shares = _sharesFor(item.id);
+    final shares = _sharesFor(item.id).keys.toSet();
     final others = shares.where((id) => id != _meId).toList();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: InkWell(
         onTap: () => _assignItem(item),
         borderRadius: BorderRadius.circular(20),
+        // mainAxisSize.min keeps the + next to the names instead of pushed
+        // to the far edge by an Expanded, so the control reads as one thing.
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.people_outline, size: 15, color: AppColors.textSecondary),
+            Icon(Icons.people_outline, size: 15, color: context.palette.textSecondary),
             const SizedBox(width: 5),
-            Expanded(
+            Flexible(
               child: Text(
                 shares.contains(_meId) && others.isEmpty
                     ? 'Just me'
                     : [
                         if (shares.contains(_meId)) 'Me',
-                        for (final id in others) _members.firstWhere((m) => m.id == id).displayName,
+                        for (final id in others) _displayNameFor(id),
                       ].join(', '),
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: context.palette.textSecondary, fontSize: 12),
               ),
             ),
-            const Icon(Icons.add_circle_outline, size: 16, color: AppColors.primary),
+            const SizedBox(width: 6),
+            Icon(Icons.add_circle_outline, size: 16, color: context.palette.primary),
           ],
         ),
       ),
@@ -273,9 +445,9 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
             children: [
             for (final cat in Category.values)
               ListTile(
-                leading: Icon(cat.icon, color: cat.color),
+                leading: Icon(cat.icon, color: cat.colorIn(context)),
                 title: Text(cat.label),
-                trailing: item.category == cat ? const Icon(Icons.check, color: AppColors.primary) : null,
+                trailing: item.category == cat ? Icon(Icons.check, color: context.palette.primary) : null,
                 onTap: () => Navigator.pop(ctx, cat),
               ),
             ],
@@ -306,13 +478,13 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               ListTile(
                 title: Text(sub),
                 trailing:
-                    item.subCategory == sub ? const Icon(Icons.check, color: AppColors.primary) : null,
+                    item.subCategory == sub ? Icon(Icons.check, color: context.palette.primary) : null,
                 onTap: () => Navigator.pop(ctx, sub),
               ),
             ListTile(
               title: const Text(otherSubcategory),
               trailing: item.subCategory == otherSubcategory
-                  ? const Icon(Icons.check, color: AppColors.primary)
+                  ? Icon(Icons.check, color: context.palette.primary)
                   : null,
               onTap: () => Navigator.pop(ctx, otherSubcategory),
               ),
@@ -399,11 +571,28 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     // that arithmetic in one place.
     final shares = <ItemShare>[];
     for (final item in widget.receipt.items) {
-      final friendIds = _sharesFor(item.id).where((id) => id != _meId).toList();
-      for (final id in friendIds) {
+      final assigned = Map<String, double?>.from(_sharesFor(item.id))
+        ..remove(_meId);
+      for (final entry in assigned.entries) {
+        final id = entry.key;
+        final amount = entry.value;
+        // Null email is the wire form of "belongs to nobody" — the server
+        // reads the absence and stores the share already discarded, with
+        // nobody to notify and no answer to wait for.
+        // shareAmount is sent only when the user typed one. Omitting it is
+        // the signal for "divide this item evenly", and that arithmetic is
+        // the server's — computing it here would fork the rounding rule.
+        if (id == nobodyMemberId) {
+          shares.add(ItemShare(itemId: item.id, shareAmount: amount));
+          continue;
+        }
         final friend = _members.where((m) => m.id == id).firstOrNull;
         if (friend != null) {
-          shares.add(ItemShare(itemId: item.id, assigneeEmail: friend.email));
+          shares.add(ItemShare(
+            itemId: item.id,
+            assigneeEmail: friend.email,
+            shareAmount: amount,
+          ));
         }
       }
     }
@@ -422,8 +611,13 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
       }
     }
 
+    // Read through the container captured BEFORE the awaits above. Signing
+    // out (or any pop) during the confirm disposes this widget, and touching
+    // `ref` afterwards throws "Cannot use ref after the widget was disposed"
+    // — which is exactly what happened here.
+    if (!mounted) return;
     ref.read(dataRevisionProvider.notifier).state++;
-    if (mounted) context.go('/home');
+    context.go('/home');
   }
 
   @override
@@ -441,7 +635,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               AppCard(
                 child: Row(
                   children: [
-                    const Icon(Icons.store, color: AppColors.primary),
+                    Icon(Icons.store, color: context.palette.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -450,7 +644,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                           Text(receipt.shopName,
                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                           Text('${receipt.items.length} items extracted',
-                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5)),
+                              style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5)),
                         ],
                       ),
                     ),
@@ -461,7 +655,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               if (needsInput.isNotEmpty) ...[
                 Row(
                   children: [
-                    const Icon(Icons.error_outline, color: AppColors.warning, size: 18),
+                    Icon(Icons.error_outline, color: context.palette.warning, size: 18),
                     const SizedBox(width: 6),
                     const Text('Needs Your Input',
                         style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -474,15 +668,15 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               if (auto.isNotEmpty) ...[
                 Row(
                   children: [
-                    const Icon(Icons.check_circle_outline, color: AppColors.success, size: 18),
+                    Icon(Icons.check_circle_outline, color: context.palette.success, size: 18),
                     const SizedBox(width: 6),
                     const Text('Categorized',
                         style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Text('Tap any category to change it.',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                Text('Tap any category to change it.',
+                    style: TextStyle(color: context.palette.textSecondary, fontSize: 12)),
                 const SizedBox(height: 8),
                 for (final item in auto) _autoRow(item),
               ],
@@ -516,8 +710,8 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
             IconButton(
               tooltip: 'Not mine — remove',
               visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.remove_circle_outline,
-                  size: 19, color: AppColors.textSecondary),
+              icon: Icon(Icons.remove_circle_outline,
+                  size: 19, color: context.palette.textSecondary),
               onPressed: () => _removeItem(item),
             ),
             Expanded(
@@ -538,14 +732,14 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             CategoryBadge(item.category, dense: true),
-                            const Icon(Icons.edit,
-                                size: 12, color: AppColors.textSecondary),
+                            Icon(Icons.edit,
+                                size: 12, color: context.palette.textSecondary),
                           ],
                         ),
                       ),
                       if (item.subCategory != otherSubcategory)
                         Text(item.subCategory,
-                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                            style: TextStyle(color: context.palette.textSecondary, fontSize: 11)),
                       if (item.isUserSet)
                         const _SetByYouTag()
                       else
@@ -562,7 +756,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                 children: [
                   AmountText(item.price, negative: true),
                   const SizedBox(width: 2),
-                  const Icon(Icons.edit, size: 14, color: AppColors.textSecondary),
+                  Icon(Icons.edit, size: 14, color: context.palette.textSecondary),
                 ],
               ),
             ),
@@ -576,7 +770,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
-        color: AppColors.warning.withValues(alpha: 0.06),
+        color: context.palette.warning.withValues(alpha: 0.06),
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -592,7 +786,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                     children: [
                       AmountText(item.price, negative: true),
                       const SizedBox(width: 2),
-                      const Icon(Icons.edit, size: 14, color: AppColors.textSecondary),
+                      Icon(Icons.edit, size: 14, color: context.palette.textSecondary),
                     ],
                   ),
                 ),
@@ -607,17 +801,17 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.warning),
+                  border: Border.all(color: context.palette.warning),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.category_outlined, size: 18, color: AppColors.warning),
+                    Icon(Icons.category_outlined, size: 18, color: context.palette.warning),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text('Select Category',
-                          style: TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600)),
+                          style: TextStyle(color: context.palette.warning, fontWeight: FontWeight.w600)),
                     ),
-                    const Icon(Icons.arrow_drop_down, color: AppColors.warning),
+                    Icon(Icons.arrow_drop_down, color: context.palette.warning),
                   ],
                 ),
               ),
@@ -638,17 +832,17 @@ class _SetByYouTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.textSecondary.withValues(alpha: 0.1),
+        color: context.palette.textSecondary.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.person, size: 12, color: AppColors.textSecondary),
-          SizedBox(width: 4),
+          Icon(Icons.person, size: 12, color: context.palette.textSecondary),
+          const SizedBox(width: 4),
           Text('Set by you',
               style: TextStyle(
-                  color: AppColors.textSecondary, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  color: context.palette.textSecondary, fontSize: 10.5, fontWeight: FontWeight.w700)),
         ],
       ),
     );

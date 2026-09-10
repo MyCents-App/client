@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/theme_toggle_button.dart';
 import '../../widgets/formatters.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -63,11 +64,11 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 CircleAvatar(
                   radius: 28,
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                  backgroundColor: context.palette.primary.withValues(alpha: 0.15),
                   child: Text(
                     (user?.displayName.isNotEmpty == true ? user!.displayName[0] : '?').toUpperCase(),
-                    style: const TextStyle(
-                        color: AppColors.primary, fontSize: 22, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                        color: context.palette.primary, fontSize: 22, fontWeight: FontWeight.w800),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -79,7 +80,7 @@ class ProfileScreen extends ConsumerWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                       const SizedBox(height: 2),
                       Text(user?.email ?? '',
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                          style: TextStyle(color: context.palette.textSecondary, fontSize: 13)),
                     ],
                   ),
                 ),
@@ -87,11 +88,11 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 20),
-          _section('Budget'),
+          _section(context, 'Budget'),
           AppCard(
             padding: EdgeInsets.zero,
             child: ListTile(
-              leading: const Icon(Icons.savings_outlined, color: AppColors.primary),
+              leading: Icon(Icons.savings_outlined, color: context.palette.primary),
               title: const Text('Monthly budget'),
               subtitle: Text(Formatters.currency(user?.monthlyBudget ?? 0)),
               trailing: const Icon(Icons.chevron_right),
@@ -99,34 +100,36 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 20),
-          _section('Social & Settings'),
+          _section(context, 'Social & Settings'),
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.people_outline, color: AppColors.primary),
+                  leading: Icon(Icons.people_outline, color: context.palette.primary),
                   title: const Text('Friends'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/profile/friends'),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.notifications_none, color: AppColors.primary),
+                  leading: Icon(Icons.notifications_none, color: context.palette.primary),
                   title: const Text('Notifications'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/notifications'),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.label_outline, color: AppColors.primary),
+                  leading: Icon(Icons.label_outline, color: context.palette.primary),
                   title: const Text('Category tags'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/profile/categories'),
                 ),
                 const Divider(height: 1),
+                const AppearanceTile(),
+                const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.settings_outlined, color: AppColors.primary),
+                  leading: Icon(Icons.settings_outlined, color: context.palette.primary),
                   title: const Text('Account settings'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/profile/settings'),
@@ -137,19 +140,19 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: () => _logout(context, ref),
-            icon: const Icon(Icons.logout, color: AppColors.error),
-            label: const Text('Log Out', style: TextStyle(color: AppColors.error)),
-            style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.error)),
+            icon: Icon(Icons.logout, color: context.palette.error),
+            label: Text('Log Out', style: TextStyle(color: context.palette.error)),
+            style: OutlinedButton.styleFrom(side: BorderSide(color: context.palette.error)),
           ),
         ],
       ),
     );
   }
 
-  Widget _section(String title) => Padding(
+  Widget _section(BuildContext context, String title) => Padding(
         padding: const EdgeInsets.only(bottom: 8, left: 4),
         child: Text(title,
-            style: const TextStyle(
-                fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textSecondary)),
+            style: TextStyle(
+                fontWeight: FontWeight.w700, fontSize: 13, color: context.palette.textSecondary)),
       );
 }

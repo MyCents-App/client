@@ -15,6 +15,7 @@ class ExpenseItem {
     this.confidence = 0.0,
     this.isManual = false,
     this.isCorrected = false,
+    this.isShare = false,
   });
 
   final String id;
@@ -37,6 +38,16 @@ class ExpenseItem {
   double confidence;
 
   final bool isManual;
+
+  /// True when this line is a share ACCEPTED from someone else's receipt.
+  ///
+  /// The underlying row belongs to whoever paid, so the server refuses to
+  /// edit it for anybody else (`PATCH /expenses/{id}` 404s). It is genuinely
+  /// this user's spending and belongs in their history and totals — it is
+  /// just not theirs to change. Note the id on a share line is the
+  /// ASSIGNMENT id, not an expense_items id, which is why the PATCH cannot
+  /// find it.
+  final bool isShare;
   bool isCorrected;
 
   /// Items resolved automatically with reasonable confidence.
@@ -53,6 +64,7 @@ class ExpenseItem {
     double? price,
     Category? category,
     String? subCategory,
+    DateTime? date,
     int? matchStep,
     double? confidence,
     bool? isCorrected,
@@ -64,10 +76,11 @@ class ExpenseItem {
       price: price ?? this.price,
       category: category ?? this.category,
       subCategory: subCategory ?? this.subCategory,
-      date: date,
+      date: date ?? this.date,
       matchStep: matchStep ?? this.matchStep,
       confidence: confidence ?? this.confidence,
       isManual: isManual,
+      isShare: isShare,
       isCorrected: isCorrected ?? this.isCorrected,
     );
   }

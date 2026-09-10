@@ -15,10 +15,10 @@ class CategoryIcon extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: category.color.withValues(alpha: 0.12),
+        color: category.colorIn(context).withValues(alpha: 0.12),
         shape: BoxShape.circle,
       ),
-      child: Icon(category.icon, color: category.color, size: size * 0.5),
+      child: Icon(category.icon, color: category.colorIn(context), size: size * 0.5),
     );
   }
 }
@@ -38,18 +38,18 @@ class CategoryBadge extends StatelessWidget {
         vertical: dense ? 4 : 6,
       ),
       decoration: BoxDecoration(
-        color: category.color.withValues(alpha: 0.12),
+        color: category.colorIn(context).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(category.icon, color: category.color, size: dense ? 13 : 15),
+          Icon(category.icon, color: category.colorIn(context), size: dense ? 13 : 15),
           const SizedBox(width: 5),
           Text(
             category.label,
             style: TextStyle(
-              color: category.color,
+              color: category.colorIn(context),
               fontWeight: FontWeight.w600,
               fontSize: dense ? 11 : 12.5,
             ),

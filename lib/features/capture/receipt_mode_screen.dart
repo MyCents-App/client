@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/receipt.dart';
 import '../../providers/capture_session_provider.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/app_card.dart';
 
 class ReceiptModeScreen extends ConsumerWidget {
@@ -33,11 +33,11 @@ class ReceiptModeScreen extends ConsumerWidget {
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               "Scan one receipt at a time — don't mix items from different receipts "
               'into a single scan. Tell us how long this one is so we know how many '
               "photos you'll need.",
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
+              style: TextStyle(color: context.palette.textSecondary, fontSize: 13, height: 1.4),
             ),
             const SizedBox(height: 24),
             _ModeCard(
@@ -83,7 +83,7 @@ class _ModeCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.primary, size: 28),
+          Icon(icon, color: context.palette.primary, size: 28),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -92,11 +92,11 @@ class _ModeCard extends StatelessWidget {
                 Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 const SizedBox(height: 4),
                 Text(subtitle,
-                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.35)),
+                    style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5, height: 1.35)),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+          Icon(Icons.chevron_right, color: context.palette.textSecondary),
         ],
       ),
     );

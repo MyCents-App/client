@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -72,7 +72,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: context.palette.primary,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: const Icon(Icons.savings_rounded, color: Colors.white, size: 32),
@@ -84,14 +84,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       .headlineSmall
                       ?.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Sign in with your Google account to track your spending.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: context.palette.textSecondary),
               ),
               const SizedBox(height: 32),
               if (_error != null) ...[
-                Text(_error!, style: const TextStyle(color: AppColors.error)),
+                Text(_error!, style: TextStyle(color: context.palette.error)),
                 const SizedBox(height: 12),
               ],
               SizedBox(

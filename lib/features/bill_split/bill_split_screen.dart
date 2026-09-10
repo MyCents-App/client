@@ -8,7 +8,7 @@ import '../../models/expense_item.dart';
 import '../../models/friend.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 
@@ -21,19 +21,6 @@ class BillSplitScreen extends ConsumerStatefulWidget {
   ConsumerState<BillSplitScreen> createState() => _BillSplitScreenState();
 }
 
-/// The stand-in for "this person does not use MyCents".
-///
-/// A share given to them is sent with no assigneeEmail, which the server
-/// stores as an assignment belonging to nobody — already `discarded`, since
-/// there is no account to notify and no answer to wait for. The amount still
-/// comes off the payer, which is the entire reason the option exists: the
-/// alternative was carrying a cost you did not incur, or deleting a line that
-/// is partly yours.
-final nobodyMember = Friend(
-  id: nobodyMemberId,
-  displayName: 'No one',
-  email: '',
-);
 
 class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
   final List<Friend> _members = [];
@@ -278,8 +265,8 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
                           Text(
                             'Item costs ฿${item.price.toStringAsFixed(2)}. '
                             'Leave an amount blank to split evenly.',
-                            style: const TextStyle(
-                                color: AppColors.textSecondary, fontSize: 12),
+                            style: TextStyle(
+                                color: context.palette.textSecondary, fontSize: 12),
                           ),
                         ],
                       ),
@@ -355,26 +342,26 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
                         Text(over ? 'Over-assigned by' : 'Your share',
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
-                              color: over ? AppColors.error : null,
+                              color: over ? context.palette.error : null,
                             )),
                         Text(
                           '฿${(over ? -remainder : remainder).toStringAsFixed(2)}',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: over ? AppColors.error : null,
+                            color: over ? context.palette.error : null,
                           ),
                         ),
                       ],
                     ),
                   ),
                   if (over)
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                       child: Text(
                         'Shares add up to more than the item costs. The server '
                         'rejects this, because it would make your own spending '
                         'total go negative.',
-                        style: TextStyle(color: AppColors.error, fontSize: 12),
+                        style: TextStyle(color: context.palette.error, fontSize: 12),
                       ),
                     ),
                   Padding(
@@ -575,10 +562,10 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
                       ],
                     ),
                     if (_members.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text('No members added yet. Friendship not required — search by name or email.',
-                            style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5)),
+                            style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5)),
                       )
                     else
                       Wrap(
@@ -596,9 +583,9 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
                     const SizedBox(height: 20),
                     const Text('Assign Items', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Tap an item to assign it to one member, or share it across several.',
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                      style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5),
                     ),
                     const SizedBox(height: 8),
                     // Until the existing split has loaded, every item would
@@ -633,16 +620,16 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
                                       _assignmentSummary(item),
                                       style: TextStyle(
                                         color: _itemAssignments[item.id]?.isNotEmpty == true
-                                            ? AppColors.primary
-                                            : AppColors.textSecondary,
+                                            ? context.palette.primary
+                                            : context.palette.textSecondary,
                                         fontSize: 12.5,
                                       ),
                                     ),
                                     if (_itemAssignments[item.id]?.isNotEmpty == true)
                                       Text(
                                         'You keep ฿${_payerRemainder(item).toStringAsFixed(2)}',
-                                        style: const TextStyle(
-                                          color: AppColors.textSecondary,
+                                        style: TextStyle(
+                                          color: context.palette.textSecondary,
                                           fontSize: 11.5,
                                         ),
                                       ),

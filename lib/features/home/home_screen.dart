@@ -6,8 +6,9 @@ import '../../models/date_range.dart';
 import '../../models/expense_item.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/expense_row.dart';
+import '../../widgets/theme_toggle_button.dart';
 import '../../widgets/formatters.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -23,6 +24,7 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text('Hi, ${user?.displayName ?? 'there'}'),
         actions: [
+          const ThemeToggleButton(),
           IconButton(
             icon: Badge(
               // Badge renders nothing when isLabelVisible is false, so the
@@ -90,8 +92,8 @@ class _HomeBody extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.primary, AppColors.primaryDark],
+              gradient: LinearGradient(
+                colors: [context.palette.primary, context.palette.primaryDark],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -145,12 +147,12 @@ class _HomeBody extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (grouped.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
               child: Center(
                 child: Text(
                   'No transactions yet — tap + to add one.',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.palette.textSecondary),
                 ),
               ),
             )
@@ -160,15 +162,15 @@ class _HomeBody extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 12, bottom: 4),
                 child: Text(
                   entry.key,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
                     fontWeight: FontWeight.w600,
                     fontSize: 12.5,
                   ),
                 ),
               ),
               Material(
-                color: AppColors.surface,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(16),
                 clipBehavior: Clip.antiAlias,
                 child: Padding(

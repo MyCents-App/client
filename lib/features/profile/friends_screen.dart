@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/api/api_exception.dart';
 import '../../models/friend.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 
 /// Friends are a shortlist for sharing, never a gate on it: anyone with a
 /// MyCents account can be assigned an item by email. Adding someone here just
@@ -145,7 +145,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 return Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: context.palette.surface,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -161,8 +161,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                                     fontWeight: FontWeight.w600)),
                             Text(
                               f.email,
-                              style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                              style: TextStyle(
+                                  color: context.palette.textSecondary,
                                   fontSize: 12.5),
                             ),
                           ],
@@ -170,8 +170,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                       ),
                       IconButton(
                         tooltip: 'Remove',
-                        icon: const Icon(Icons.person_remove_outlined,
-                            color: AppColors.textSecondary),
+                        icon: Icon(Icons.person_remove_outlined,
+                            color: context.palette.textSecondary),
                         onPressed: () => _remove(f),
                       ),
                     ],
@@ -271,7 +271,7 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56, color: AppColors.textSecondary),
+            Icon(icon, size: 56, color: context.palette.textSecondary),
             const SizedBox(height: 16),
             Text(title,
                 style: const TextStyle(
@@ -280,8 +280,8 @@ class _Message extends StatelessWidget {
             Text(
               body,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: AppColors.textSecondary, fontSize: 13.5, height: 1.4),
+              style: TextStyle(
+                  color: context.palette.textSecondary, fontSize: 13.5, height: 1.4),
             ),
             if (action != null) ...[const SizedBox(height: 12), action!],
           ],

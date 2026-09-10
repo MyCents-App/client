@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_palette.dart';
 
 /// The 8 fixed spending categories. Do not add others.
 enum Category {
@@ -57,6 +58,8 @@ extension CategoryX on Category {
     }
   }
 
+  /// The light-theme accent. Prefer [colorIn], which adapts to the active
+  /// theme — these mid-tone values go muddy against a dark background.
   Color get color {
     switch (this) {
       case Category.foodDining:
@@ -75,6 +78,30 @@ extension CategoryX on Category {
         return AppColors.catEntertainment;
       case Category.education:
         return AppColors.catEducation;
+    }
+  }
+
+  /// This category's accent for the active theme — badges, chart slices and
+  /// the icon on a history row.
+  Color colorIn(BuildContext context) {
+    final palette = context.palette;
+    switch (this) {
+      case Category.foodDining:
+        return palette.catFoodDining;
+      case Category.groceries:
+        return palette.catGroceries;
+      case Category.transport:
+        return palette.catTransport;
+      case Category.shopping:
+        return palette.catShopping;
+      case Category.healthWellness:
+        return palette.catHealthWellness;
+      case Category.billsUtilities:
+        return palette.catBillsUtilities;
+      case Category.entertainment:
+        return palette.catEntertainment;
+      case Category.education:
+        return palette.catEducation;
     }
   }
 

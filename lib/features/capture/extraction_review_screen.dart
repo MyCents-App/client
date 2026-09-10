@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/receipt.dart';
 import '../../providers/capture_session_provider.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 
@@ -158,25 +158,25 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               children: [
-                const Text(
+                Text(
                   "Check that we read this receipt correctly before we categorize it — "
                   "it's easier to fix a name or price now than after categorization.",
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.4),
+                  style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5, height: 1.4),
                 ),
                 if (!draft.reconciles) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.12),
+                      color: context.palette.warning.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         Icon(Icons.warning_amber_rounded,
-                            size: 18, color: AppColors.warning),
-                        SizedBox(width: 8),
-                        Expanded(
+                            size: 18, color: context.palette.warning),
+                        const SizedBox(width: 8),
+                        const Expanded(
                           child: Text(
                             // The engine computed this; passing it along costs
                             // nothing and points the user at the one thing
@@ -243,15 +243,15 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
                                     // ~68% exactly right, so noticing that a
                                     // misread name can be fixed is the whole
                                     // point of this screen.
-                                    const Icon(Icons.edit_outlined,
+                                    Icon(Icons.edit_outlined,
                                         size: 13,
-                                        color: AppColors.textSecondary),
+                                        color: context.palette.textSecondary),
                                   ],
                                 ),
                                 const SizedBox(height: 2),
                                 Text('Qty ${item.quantity} · tap to edit',
-                                    style: const TextStyle(
-                                        color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                        color: context.palette.textSecondary,
                                         fontSize: 12)),
                               ],
                             ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_palette.dart';
 
 /// Standard rounded card with a soft shadow, used across the app. Backed by
 /// a [Material] (not a plain [Container]) so ListTiles/InkWells nested
@@ -34,7 +34,7 @@ class AppCard extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: color ?? AppColors.surface,
+        color: color ?? context.palette.surface,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(

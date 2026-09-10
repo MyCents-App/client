@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_palette.dart';
 
 /// AI/confidence tag shown on the review screen. Step 5 (the ML fallback
 /// match) gets the "AI" chip called out in the spec; steps 1-4 read as a
@@ -17,7 +17,7 @@ class ConfidenceTag extends StatelessWidget {
     final label = isAi
         ? 'AI · ${(confidence * 100).round()}%'
         : 'Auto · ${(confidence * 100).round()}%';
-    final color = isAi ? AppColors.primary : AppColors.success;
+    final color = isAi ? context.palette.primary : context.palette.success;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -51,7 +51,7 @@ class CaptureModeIndicator extends StatelessWidget {
     return Icon(
       isManual ? Icons.edit_outlined : Icons.document_scanner_outlined,
       size: 14,
-      color: AppColors.textSecondary,
+      color: context.palette.textSecondary,
     );
   }
 }

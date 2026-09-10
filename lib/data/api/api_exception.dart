@@ -48,3 +48,21 @@ class NetworkException extends ApiException {
   String get userMessage =>
       'Cannot reach MyCents. Check your connection and try again.';
 }
+
+/// The extraction engine could not be reached, or answered as something other
+/// than the engine.
+///
+/// Deliberately worded away from the user's own connection. The engine runs on
+/// a GPU workstation behind a tunnel that is regularly off, and the generic
+/// message sent a user checking their wifi for half an hour while the tunnel
+/// was simply down — everything else in the app kept working throughout,
+/// because only scanning depends on it.
+class EngineUnreachableException extends ApiException {
+  EngineUnreachableException(super.message, {super.endpoint, super.statusCode});
+
+  @override
+  String get userMessage =>
+      'The receipt scanner is offline right now. Everything else still '
+      'works — you can add this expense by hand, or try scanning again '
+      'later.';
+}

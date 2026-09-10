@@ -10,7 +10,8 @@ import '../../models/category.dart';
 import '../../models/expense_item.dart';
 import '../../models/friend.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/formatters.dart';
 
 const _uuid = Uuid();
 
@@ -28,6 +29,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _amountController;
   late Category _category;
+  late String _subCategory;
   late DateTime _date;
   bool _saving = false;
 
@@ -46,6 +48,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
     _nameController = TextEditingController(text: e?.name ?? '');
     _amountController = TextEditingController(text: e != null ? e.price.toStringAsFixed(2) : '');
     _category = e?.category ?? Category.foodDining;
+    _subCategory = e?.subCategory ?? otherSubcategory;
     _date = e?.date ?? DateTime.now();
     _loadFriends();
   }
@@ -93,7 +96,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
         child: Text(
           'Add friends to split an expense with them.',
           style: TextStyle(
-            color: AppColors.textSecondary.withValues(alpha: 0.9),
+            color: context.palette.textSecondary.withValues(alpha: 0.9),
             fontSize: 12.5,
           ),
         ),
@@ -107,10 +110,10 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
         const Text('Split with',
             style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'They get a notification and can accept or decline. '
           'An accepted share moves to their spending, not yours.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          style: TextStyle(color: context.palette.textSecondary, fontSize: 12),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -136,8 +139,8 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
           Text(
             // The server divides evenly when no explicit share is sent.
             'Split ${_sharedWith.length + 1} ways, including you.',
-            style: const TextStyle(
-                color: AppColors.textSecondary, fontSize: 12.5),
+            style: TextStyle(
+                color: context.palette.textSecondary, fontSize: 12.5),
           ),
         ],
       ],
@@ -150,11 +153,21 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
     final repo = ref.read(repositoryProvider);
     final price = double.parse(_amountController.text);
     try {
-      if (_isEdit) {
+      if (_isEdit && widget.existing!.isShare) {
+        // Only the category is this user's to set; everything else on the
+        // line belongs to the payer's receipt.
+        await repo.updateShareCategory(
+          widget.existing!.id,
+          category: _category,
+          subCategory: _subCategory,
+        );
+      } else if (_isEdit) {
         final updated = widget.existing!.copyWith(
           name: _nameController.text.trim(),
           price: price,
           category: _category,
+          subCategory: _subCategory,
+          date: _date,
         );
         await repo.updateExpenseItem(updated);
       } else {
@@ -164,6 +177,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
             name: _nameController.text.trim(),
             price: price,
             category: _category,
+            subCategory: _subCategory,
             date: _date,
             isManual: true,
             matchStep: 0,
@@ -195,6 +209,40 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
       }
       ref.read(dataRevisionProvider.notifier).state++;
       if (mounted) context.pop();
+    } on ApiException catch (e) {
+      // Without this the exception escaped unhandled and the button simply
+      // looked dead — the tap fired, the request 404'd, and nothing on screen
+      // said so.
+      if (!mounted) return;
+      // A 404 means the row is gone from the server while this screen still
+      // holds it. Bumping the revision drops the stale row from the lists
+      // that are showing it, so the user is not left staring at something
+      // they cannot edit.
+      if (e.isNotFound) {
+        // Deliberately does NOT claim the row is gone. A 404 here usually
+        // means the line is not this user's to edit — a share belongs to
+        // whoever paid — and it will still be in their history afterwards,
+        // correctly. Saying "no longer exists" contradicts what they see.
+        ref.read(dataRevisionProvider.notifier).state++;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "This expense can't be edited here. It may belong to someone "
+              "else's receipt, or have changed since this screen opened.",
+            ),
+          ),
+        );
+        context.pop();
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.userMessage)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save. Please try again.')),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -215,7 +263,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.error)),
+            child: Text('Delete', style: TextStyle(color: context.palette.error)),
           ),
         ],
       ),
@@ -227,8 +275,59 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
     }
   }
 
+  /// Explains what an assignee may and may not change on a shared line.
+  ///
+  /// The category is theirs — it is a budgeting opinion about their own
+  /// money, and migration 0009 stores it per assignment. The name, price and
+  /// date describe the payer's receipt and stay read-only, because editing
+  /// them here would rewrite another person's records.
+  Widget _shareBanner(BuildContext context, ExpenseItem item) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: context.palette.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.people_outline,
+                size: 18, color: context.palette.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Your share: ${Formatters.currency(item.price)}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Someone shared this with you. Choose your own category '
+                    'for it — the name, amount and date belong to their '
+                    'receipt and only they can change those.',
+                    style: TextStyle(
+                        color: context.palette.textSecondary,
+                        fontSize: 12.5,
+                        height: 1.35),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final existing = widget.existing;
+    final isShare = existing != null && existing.isShare;
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEdit ? 'Edit Expense' : 'Add Expense'),
@@ -238,8 +337,10 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (isShare) _shareBanner(context, existing),
             TextFormField(
               controller: _nameController,
+              readOnly: isShare,
               decoration: const InputDecoration(labelText: 'Item name'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
             ),
@@ -247,7 +348,9 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
             TextFormField(
               controller: _amountController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Amount (THB)', prefixText: '฿ '),
+              readOnly: isShare,
+              decoration: const InputDecoration(
+                  labelText: 'Amount (THB)', prefixText: '฿ '),
               validator: (v) {
                 final n = double.tryParse(v ?? '');
                 if (n == null || n <= 0) return 'Enter a valid amount';
@@ -256,7 +359,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
             ),
             const SizedBox(height: 16),
             InkWell(
-              onTap: _pickDate,
+              onTap: isShare ? null : _pickDate,
               borderRadius: BorderRadius.circular(14),
               child: InputDecorator(
                 decoration: const InputDecoration(labelText: 'Date'),
@@ -274,14 +377,55 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                   ChoiceChip(
                     label: Text(cat.label),
                     avatar: Icon(cat.icon,
-                        size: 16, color: _category == cat ? Colors.white : cat.color),
+                        size: 16, color: _category == cat ? Colors.white : cat.colorIn(context)),
                     selected: _category == cat,
-                    selectedColor: cat.color,
+                    selectedColor: cat.colorIn(context),
                     labelStyle: TextStyle(
-                      color: _category == cat ? Colors.white : AppColors.textPrimary,
+                      color: _category == cat ? Colors.white : context.palette.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
-                    onSelected: (_) => setState(() => _category = cat),
+                    onSelected: (_) => setState(() {
+                      _category = cat;
+                      // Subcategory lists do not overlap between
+                      // categories, so a stale one would be nonsense —
+                      // 'Coffee & café' filed under Transport.
+                      _subCategory = otherSubcategory;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            const Text('Subcategory',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(
+              'What the Analytics drill-down groups by.',
+              style: TextStyle(
+                  fontSize: 12.5, color: context.palette.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                // 'Other' last and always present: it is the stored default,
+                // and an expense that fits none of the listed subcategories
+                // still needs somewhere to sit.
+                for (final sub in [
+                  ..._category.subcategories,
+                  otherSubcategory,
+                ])
+                  ChoiceChip(
+                    label: Text(sub),
+                    selected: _subCategory == sub,
+                    selectedColor: _category.colorIn(context),
+                    labelStyle: TextStyle(
+                      color: _subCategory == sub
+                          ? Colors.white
+                          : context.palette.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    onSelected: (_) => setState(() => _subCategory = sub),
                   ),
               ],
             ),
@@ -306,17 +450,21 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                     )
-                  : Text(_isEdit ? 'Save Changes' : 'Add Expense'),
+                  : Text(isShare
+                      ? 'Save Category'
+                      : _isEdit
+                          ? 'Save Changes'
+                          : 'Add Expense'),
             ),
-            if (_isEdit) ...[
+            if (_isEdit && !isShare) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: _saving ? null : _delete,
                 icon: const Icon(Icons.delete_outline, size: 18),
                 label: const Text('Delete Expense'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.error,
-                  side: const BorderSide(color: AppColors.error),
+                  foregroundColor: context.palette.error,
+                  side: BorderSide(color: context.palette.error),
                 ),
               ),
             ],

@@ -6,7 +6,7 @@ import '../../models/expense_item.dart';
 import '../../models/receipt.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
@@ -48,7 +48,7 @@ class _DetailBody extends ConsumerWidget {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.error)),
+            child: Text('Delete', style: TextStyle(color: context.palette.error)),
           ),
         ],
       ),
@@ -74,18 +74,18 @@ class _DetailBody extends ConsumerWidget {
             height: 120,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.textSecondary.withValues(alpha: 0.07),
+              color: context.palette.textSecondary.withValues(alpha: 0.07),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Column(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.image_not_supported_outlined,
-                    color: AppColors.textSecondary),
-                SizedBox(height: 6),
+                    color: context.palette.textSecondary),
+                const SizedBox(height: 6),
                 Text('Photo not stored on this device',
                     style: TextStyle(
-                        color: AppColors.textSecondary, fontSize: 12.5)),
+                        color: context.palette.textSecondary, fontSize: 12.5)),
               ],
             ),
           )
@@ -122,20 +122,20 @@ class _DetailBody extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.success.withValues(alpha: 0.12),
+                      color: context.palette.success.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Text('Scanned',
+                    child: Text('Scanned',
                         style: TextStyle(
-                            color: AppColors.success, fontSize: 11, fontWeight: FontWeight.w700)),
+                            color: context.palette.success, fontSize: 11, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
               Text(Formatters.dateTime(receipt.date),
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                  style: TextStyle(color: context.palette.textSecondary, fontSize: 13)),
               Text('OCR: ${receipt.ocrEngine}',
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                  style: TextStyle(color: context.palette.textSecondary, fontSize: 12)),
             ],
           ),
         ),
@@ -153,8 +153,8 @@ class _DetailBody extends ConsumerWidget {
                   background: Container(
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.only(right: 16),
-                    color: AppColors.error.withValues(alpha: 0.1),
-                    child: const Icon(Icons.delete, color: AppColors.error),
+                    color: context.palette.error.withValues(alpha: 0.1),
+                    child: Icon(Icons.delete, color: context.palette.error),
                   ),
                   confirmDismiss: (_) async {
                     await _deleteItem(context, ref, item);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,6 +26,12 @@ class EngineClient {
   Map<String, String> get _authHeaders => {
         if (AppConfig.engineApiKey.isNotEmpty)
           'X-API-Key': AppConfig.engineApiKey,
+        // The engine is behind a free-plan ngrok tunnel, which intercepts
+        // BROWSER requests with an HTML interstitial instead of proxying them.
+        // Native Android and iOS are unaffected, but a Flutter-web build would
+        // get that HTML back where it expected JSON, so send it everywhere
+        // rather than leaving a platform-shaped trap.
+        'ngrok-skip-browser-warning': '1',
       };
 
   /// Extract one receipt from one or more photos.
@@ -89,17 +96,25 @@ class EngineClient {
           await _client.send(request).timeout(AppConfig.engineTimeout);
       response = await http.Response.fromStream(streamed);
     } on SocketException catch (e) {
-      throw NetworkException(e.message, endpoint: endpoint);
+      throw EngineUnreachableException(e.message, endpoint: endpoint);
     } on http.ClientException catch (e) {
-      throw NetworkException(e.message, endpoint: endpoint);
+      throw EngineUnreachableException(e.message, endpoint: endpoint);
+    } on TimeoutException catch (_) {
+      throw EngineUnreachableException(
+        'The engine did not answer in time.',
+        endpoint: endpoint,
+      );
     }
 
     dynamic payload;
     try {
       payload = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
-      throw ApiException(
-        'The engine returned an unreadable response (${response.statusCode}).',
+      // Not JSON. In practice this is the tunnel answering instead of the
+      // engine — ngrok serves an HTML page when no agent is connected
+      // (ERR_NGROK_3200) — so it means offline, not malformed.
+      throw EngineUnreachableException(
+        'The engine returned a non-JSON response (${response.statusCode}).',
         statusCode: response.statusCode,
         endpoint: endpoint,
       );

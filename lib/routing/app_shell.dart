@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_palette.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -15,7 +15,7 @@ class AppShell extends StatelessWidget {
       builder: (ctx) => Container(
         margin: const EdgeInsets.all(12),
         child: Material(
-          color: AppColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: Padding(
@@ -26,9 +26,9 @@ class AppShell extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.document_scanner,
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                     ),
                     title: const Text('Scan receipt'),
                     subtitle: const Text(
@@ -40,9 +40,9 @@ class AppShell extends StatelessWidget {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.file_upload_outlined,
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                     ),
                     title: const Text('Upload a receipt'),
                     subtitle: const Text(
@@ -58,9 +58,9 @@ class AppShell extends StatelessWidget {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.edit_note,
-                      color: AppColors.primary,
+                      color: context.palette.primary,
                     ),
                     title: const Text('Add manually'),
                     subtitle: const Text('Type in an expense yourself'),
@@ -91,7 +91,7 @@ class AppShell extends StatelessWidget {
       bottomNavigationBar: BottomAppBar(
         shape: const CircularNotchedRectangle(),
         notchMargin: 8,
-        color: AppColors.surface,
+        color: context.palette.surface,
         padding: EdgeInsets.zero,
         child: SizedBox(
           height: 62,
@@ -145,7 +145,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.primary : AppColors.textSecondary;
+    final color = selected ? context.palette.primary : context.palette.textSecondary;
     return Expanded(
       child: InkWell(
         onTap: onTap,

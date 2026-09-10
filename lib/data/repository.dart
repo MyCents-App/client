@@ -54,6 +54,24 @@ abstract class MyCentsRepository {
   Future<void> updateExpenseItem(ExpenseItem item);
   Future<void> deleteExpenseItem(String id);
 
+  /// Whether the extraction engine can serve a scan right now.
+  ///
+  /// Cheap and non-authenticated. Worth asking BEFORE the camera opens: the
+  /// engine lives on a GPU workstation behind a tunnel that is often off, and
+  /// finding out afterwards costs the user two photos and a wait.
+  Future<bool> engineReady();
+
+  /// Set YOUR category on a share accepted from someone else's receipt.
+  ///
+  /// Separate from [updateExpenseItem] because that sends name, price and
+  /// date too, and the server refuses those on a share — they describe the
+  /// payer's receipt. Only the category is the assignee's to choose.
+  Future<void> updateShareCategory(
+    String lineId, {
+    required Category category,
+    String? subCategory,
+  });
+
   // The faked scan pipeline, split into two confirmable steps: extraction
   // (OCR reading) first, then categorization once the user confirms the
   // extracted data is correct.

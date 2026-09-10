@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../models/app_notification.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/formatters.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -33,10 +33,10 @@ class NotificationsScreen extends ConsumerWidget {
         error: (e, st) => Center(child: Text('Error: $e')),
         data: (notifications) {
           if (notifications.isEmpty) {
-            return const Center(
+            return Center(
               child: Text(
                 'No notifications yet.',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: context.palette.textSecondary),
               ),
             );
           }
@@ -52,13 +52,13 @@ class NotificationsScreen extends ConsumerWidget {
                   border: n.isRead
                       ? null
                       : Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.2),
+                          color: context.palette.primary.withValues(alpha: 0.2),
                         ),
                 ),
                 child: Material(
                   color: n.isRead
-                      ? AppColors.surface
-                      : AppColors.primary.withValues(alpha: 0.06),
+                      ? context.palette.surface
+                      : context.palette.primary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(14),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -77,7 +77,7 @@ class NotificationsScreen extends ConsumerWidget {
                       padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
-                          Icon(_iconFor(n.type), color: AppColors.primary),
+                          Icon(_iconFor(n.type), color: context.palette.primary),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -95,8 +95,8 @@ class NotificationsScreen extends ConsumerWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   Formatters.dateTime(n.createdAt),
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                  style: TextStyle(
+                                    color: context.palette.textSecondary,
                                     fontSize: 11.5,
                                   ),
                                 ),
@@ -107,8 +107,8 @@ class NotificationsScreen extends ConsumerWidget {
                             Container(
                               width: 8,
                               height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
+                              decoration: BoxDecoration(
+                                color: context.palette.primary,
                                 shape: BoxShape.circle,
                               ),
                             ),

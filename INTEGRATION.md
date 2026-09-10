@@ -18,11 +18,29 @@ upload for no benefit.
 ## Run it
 
 ```bash
+adb reverse tcp:8080 tcp:8080          # see below — prefer this to a LAN IP
+
 flutter run \
-  --dart-define=API_BASE_URL=http://192.168.1.20:8080 \
-  --dart-define=ENGINE_BASE_URL=https://mycents-engine.ngrok.app \
+  --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
+  --dart-define=ENGINE_BASE_URL=https://<current-ngrok-host> \
   --dart-define=ENGINE_API_KEY=<the engine key>
 ```
+
+**Use `adb reverse` and `127.0.0.1`, not the machine's LAN IP.** Two failures
+cost an afternoon between them:
+
+- A LAN IP fails outright on campus WiFi, which isolates clients from each
+  other — the phone gets `No route to host` and the backend never sees the
+  request. `adb reverse tcp:8080 tcp:8080` carries it over the USB cable
+  instead and does not care what network either device is on. Re-run it after
+  unplugging or restarting the adb server.
+- `localhost` fails when the phone has **no** network at all: Android resolves
+  even loopback names through the network stack, so it returns
+  `Failed host lookup: 'localhost'` while the USB tunnel underneath is
+  perfectly healthy. A literal `127.0.0.1` needs no DNS and always works.
+
+Note `adb reverse` carries the BACKEND only. The engine is a public tunnel URL
+and needs real internet on the phone.
 
 `API_BASE_URL` must be an address the **phone** can reach. `localhost` is the
 phone itself, so on a physical device use your machine's LAN IP and start the
@@ -82,6 +100,29 @@ only place it becomes a double.
 the order received, so an item split across a page tear rejoins. Never
 reorder `imagePaths`.
 
+## When the engine is offline
+
+The engine runs on a GPU workstation behind a tunnel that is regularly off,
+and only scanning depends on it. Two things make that legible rather than
+mysterious:
+
+- **`EngineUnreachableException`** — raised on a socket error, a timeout, and
+  on a non-JSON reply. That last one matters: ngrok answers with an HTML page
+  (`ERR_NGROK_3200`) when no agent is connected, so HTML where JSON was
+  expected means offline, not malformed. Its message says the scanner is
+  offline and everything else still works, rather than the old "check your
+  connection", which sent a user hunting through their own WiFi while the
+  tunnel was simply down.
+- **The capture screen asks `/ready` when it opens** and shows a banner with
+  an "Add by hand" button if the engine cannot serve. It does not block the
+  camera; it just means you find out before framing two pages of a long
+  receipt rather than after.
+
+`ProcessingScreen` also handles failure now. It previously had no `catch` at
+all, so any error left the spinner turning forever with the ✕ as the only
+escape; it shows the message with **Try again** / **Back**, and retrying does
+not re-take the photos.
+
 ## Not wired yet
 
 - **FCM push.** Notifications are stored and readable; nothing pushes to the
@@ -112,12 +153,66 @@ reorder `imagePaths`.
 `user_expense_lines` computes the payer's line as `price - sum(shares)` with no
 clamp, so more would give the payer a negative line.
 
-**An accepted share is frozen.** No amount edit, no discard, no withdrawal —
-the money is already in the other person's history.
+**An accepted share is frozen — except its category.** No amount edit, no
+discard, no withdrawal: the money is already in the other person's history.
+But the assignee may set their **own** category on it (migration `0009`), so
+opening a share in the editor shows a banner, leaves name/amount/date
+read-only, hides Delete, and saves through `updateShareCategory` — a separate
+call because the ordinary update sends name/price/date, which the server
+refuses on a share with a 422.
+
+`ExpenseItem.isShare` is what distinguishes one. The backend has always sent
+`isShare`; the app simply had no such field, so it offered the full editor for
+a share and then swallowed the resulting 404.
+
+## Theming
+
+The app has a **dark theme** with a toggle in the Home app bar (next to the
+bell) and a three-way Follow system / Light / Dark choice under
+Profile → Appearance. The choice persists in `shared_preferences` and is
+deliberately device-local: `PATCH /me` carries displayName, avatarUrl and
+monthlyBudget only, and it survives sign-out unlike anything in
+`resetSessionCaches`.
+
+Colours come from `AppPalette`, a `ThemeExtension` read as `context.palette`.
+A theme extension rather than a provider so bottom sheets and dialogs, which
+open on their own routes, inherit it without being told. **Do not reach for
+`AppColors` in a widget** — those are the light tokens, and a screen using
+them directly will be unreadable in dark mode. Category accents have lifted
+dark variants via `category.colorIn(context)`.
+
+`prefer_const_constructors` is enabled: the palette migration stripped ~97
+`const` tokens and nothing flagged it.
+
+## Analytics
+
+- The **trend chart** labels both axes — "Spending (THB)" against round tick
+  values with gridlines, and dates along the bottom, spaced so a year does not
+  print 365 of them. The tooltip carries the date as well as the amount, and
+  is constrained with `fitInsideVertically/Horizontally` so the highest point
+  is not clipped by the chart's own edge.
+- The **donuts** put each slice's amount on the slice when it fits, and on an
+  outside label with a leader line when it does not. Underneath, a legend row
+  per entry carries the exact amount and share — the on-chart labels are
+  abbreviated and geometry-dependent, so that is where the real number lives.
+- The **insight card** is rule-based, not RAG and not an LLM (the advisor's
+  "no API in production" rule is the same constraint that drove the
+  self-hosted engine). It states budget pace, this period against the same
+  stage of the last, and which category moved most in money. Logic lives in
+  `data/insight_builder.dart` as a pure function with 16 tests.
+
+  It shows **nothing at all for a Week**: a single rent or utility payment
+  lands inside one week and none of the next, so both the pace and the
+  week-on-week comparison would report a spike that says nothing about how
+  someone actually spends.
 
 ## Verified so far
 
-`flutter analyze` clean, 13 tests pass.
+`flutter analyze` clean, 37 tests pass — including four that drive the expense
+editor end to end through a real router with `MockRepository`. Those close the
+gap this file used to flag: every editor bug had been a field the user changes
+on screen that never reaches the repository, which nothing below the widget
+layer can catch.
 
 **Verified on the Pixel 10 Pro against the live backend and engine:** Google
 sign-in with a real Firebase ID token (`AUTH_DEV_BYPASS=0`), scanning a Thai

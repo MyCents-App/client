@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_palette.dart';
 import 'formatters.dart';
 
 /// THB-formatted amount. Expenses render as neutral dark text by default;
@@ -27,7 +27,7 @@ class AmountText extends StatelessWidget {
     return Text(
       text,
       style: (style ?? const TextStyle()).copyWith(
-        color: color ?? (negative ? AppColors.error : AppColors.textPrimary),
+        color: color ?? (negative ? context.palette.error : context.palette.textPrimary),
         fontWeight: FontWeight.w600,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),

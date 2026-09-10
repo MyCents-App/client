@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/category.dart';
 import '../models/expense_item.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_palette.dart';
 import 'amount_text.dart';
 import 'category_badge.dart';
 import 'confidence_tag.dart';
@@ -39,7 +39,7 @@ class ExpenseRow extends StatelessWidget {
                     children: [
                       Text(
                         item.category.label,
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                        style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5),
                       ),
                       const SizedBox(width: 6),
                       CaptureModeIndicator(isManual: item.isManual),
@@ -54,8 +54,8 @@ class ExpenseRow extends StatelessWidget {
             // item from a receipt seemed permanent.
             if (onTap != null) ...[
               const SizedBox(width: 4),
-              const Icon(Icons.edit_outlined,
-                  size: 15, color: AppColors.textSecondary),
+              Icon(Icons.edit_outlined,
+                  size: 15, color: context.palette.textSecondary),
             ],
           ],
         ),

@@ -93,6 +93,7 @@ class Mappers {
       matchStep: needsReview ? 6 : (json['pipelineStep'] as int? ?? 6),
       confidence: needsReview ? 0 : money(json['pipelineConfidence']),
       isManual: json['isManual'] as bool? ?? false,
+      isShare: json['isShare'] == true,
       isCorrected: json['isUserCorrected'] as bool? ?? false,
     );
   }

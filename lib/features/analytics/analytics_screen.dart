@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +10,7 @@ import '../../models/category.dart';
 import '../../models/date_range.dart';
 import '../../models/health_score.dart';
 import '../../providers/data_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_palette.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
 import '../../widgets/expense_row.dart';
@@ -78,11 +80,11 @@ const _metricExplanations = <String, String>{
       'scores lower.',
 };
 
-Color _tierColor(HealthScoreTier tier) => switch (tier) {
-  HealthScoreTier.excellent => AppColors.success,
-  HealthScoreTier.good => AppColors.primary,
-  HealthScoreTier.fair => AppColors.warning,
-  HealthScoreTier.needsAttention => AppColors.error,
+Color _tierColor(BuildContext context, HealthScoreTier tier) => switch (tier) {
+  HealthScoreTier.excellent => context.palette.success,
+  HealthScoreTier.good => context.palette.primary,
+  HealthScoreTier.fair => context.palette.warning,
+  HealthScoreTier.needsAttention => context.palette.error,
 };
 
 /// Shades of [base] used for the subcategory-level donut, spread evenly
@@ -136,10 +138,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final trendAsync = ref.watch(spendingTrendProvider(range));
     final insightAsync = ref.watch(insightProvider(range));
     final itemsAsync = ref.watch(
-      expenseItemsProvider((
-        range: range,
-        cats: _drillCategory == null ? null : {_drillCategory!},
-      )),
+      expenseItemsProvider(
+        ExpenseQuery(
+          range: range,
+          cats: _drillCategory == null ? null : {_drillCategory!},
+        ),
+      ),
     );
 
     return Scaffold(
@@ -218,13 +222,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       ..sort((a, b) => b.value.compareTo(a.value));
 
                 if (nonZero.isEmpty) {
-                  return const AppCard(
+                  return AppCard(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
+                      padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Center(
                         child: Text(
                           'No spending in this period.',
-                          style: TextStyle(color: AppColors.textSecondary),
+                          style: TextStyle(color: context.palette.textSecondary),
                         ),
                       ),
                     ),
@@ -235,23 +239,26 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 220,
+                        height: _donutHeight,
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
                             PieChart(
                               PieChartData(
                                 sectionsSpace: 2,
-                                centerSpaceRadius: 62,
-                                sections: [
-                                  for (final e in nonZero)
-                                    PieChartSectionData(
-                                      value: e.value,
-                                      color: e.key.color,
-                                      radius: 46,
-                                      showTitle: false,
-                                    ),
-                                ],
+                                centerSpaceRadius: _donutCenterRadius,
+                                sections: _donutSections(
+                                  context,
+                                  [
+                                    for (final e in nonZero)
+                                      _Slice(
+                                        label: e.key.label,
+                                        value: e.value,
+                                        color: e.key.colorIn(context),
+                                      ),
+                                  ],
+                                  total,
+                                ),
                                 pieTouchData: PieTouchData(
                                   touchCallback: (event, response) {
                                     // Only a completed tap navigates.
@@ -285,10 +292,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                             Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text(
+                                Text(
                                   'Total',
                                   style: TextStyle(
-                                    color: AppColors.textSecondary,
+                                    color: context.palette.textSecondary,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -305,27 +312,26 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Tap a category to see its breakdown',
                         style: TextStyle(
-                          color: AppColors.textSecondary,
+                          color: context.palette.textSecondary,
                           fontSize: 11.5,
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          for (final e in nonZero)
-                            GestureDetector(
-                              onTap: () =>
-                                  setState(() => _drillCategory = e.key),
-                              child: CategoryBadge(e.key, dense: true),
-                            ),
-                        ],
-                      ),
+                      for (final e in nonZero)
+                        _LegendRow(
+                          slice: _Slice(
+                            label: e.key.label,
+                            value: e.value,
+                            color: e.key.colorIn(context),
+                          ),
+                          total: total,
+                          leading: CategoryIcon(e.key, size: 26),
+                          onTap: () =>
+                              setState(() => _drillCategory = e.key),
+                        ),
                     ],
                   ),
                 );
@@ -352,20 +358,20 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       InkWell(
                         onTap: () => setState(() => _resetDrillDown()),
                         borderRadius: BorderRadius.circular(8),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 4),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(
                             children: [
                               Icon(
                                 Icons.arrow_back,
                                 size: 16,
-                                color: AppColors.primary,
+                                color: context.palette.primary,
                               ),
-                              SizedBox(width: 4),
+                              const SizedBox(width: 4),
                               Text(
                                 'All categories',
                                 style: TextStyle(
-                                  color: AppColors.primary,
+                                  color: context.palette.primary,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -389,38 +395,45 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       ),
                       const SizedBox(height: 8),
                       if (nonZero.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
                           child: Center(
                             child: Text(
                               'No spending in this category for this period.',
-                              style: TextStyle(color: AppColors.textSecondary),
+                              style: TextStyle(color: context.palette.textSecondary),
                             ),
                           ),
                         )
                       else ...[
                         SizedBox(
-                          height: 220,
+                          height: _donutHeight,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
                               PieChart(
                                 PieChartData(
                                   sectionsSpace: 2,
-                                  centerSpaceRadius: 62,
-                                  sections: [
-                                    for (var i = 0; i < nonZero.length; i++)
-                                      PieChartSectionData(
-                                        value: nonZero[i].value,
-                                        color: _shade(
-                                          category.color,
-                                          i,
-                                          nonZero.length,
+                                  centerSpaceRadius: _donutCenterRadius,
+                                  sections: _donutSections(
+                                    context,
+                                    [
+                                      for (var i = 0; i < nonZero.length; i++)
+                                        _Slice(
+                                          label: nonZero[i].key,
+                                          value: nonZero[i].value,
+                                          color: _shade(
+                                            category.colorIn(context),
+                                            i,
+                                            nonZero.length,
+                                          ),
                                         ),
-                                        radius: 46,
-                                        showTitle: false,
-                                      ),
-                                  ],
+                                    ],
+                                    total,
+                                    // Filtering the list below dims the
+                                    // slices it excludes, so the chart and
+                                    // the list always agree.
+                                    dimmedExcept: _drillSubcategory,
+                                  ),
                                   pieTouchData: PieTouchData(
                                     touchCallback: (event, response) {
                                       // Tap-only; see the note on the
@@ -452,8 +465,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                   Text(
                                     category.label,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                      color: context.palette.textSecondary,
                                       fontSize: 11,
                                     ),
                                   ),
@@ -470,64 +483,34 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Tap a slice to filter the list below',
                           style: TextStyle(
-                            color: AppColors.textSecondary,
+                            color: context.palette.textSecondary,
                             fontSize: 11.5,
                           ),
                         ),
                         const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            for (var i = 0; i < nonZero.length; i++)
-                              GestureDetector(
-                                onTap: () => setState(() {
-                                  final tapped = nonZero[i].key;
-                                  _drillSubcategory =
-                                      _drillSubcategory == tapped
-                                      ? null
-                                      : tapped;
-                                }),
-                                child: Opacity(
-                                  opacity:
-                                      _drillSubcategory == null ||
-                                          _drillSubcategory == nonZero[i].key
-                                      ? 1
-                                      : 0.4,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _shade(
-                                        category.color,
-                                        i,
-                                        nonZero.length,
-                                      ).withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      nonZero[i].key,
-                                      style: TextStyle(
-                                        color: _shade(
-                                          category.color,
-                                          i,
-                                          nonZero.length,
-                                        ),
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                        for (var i = 0; i < nonZero.length; i++)
+                          _LegendRow(
+                            slice: _Slice(
+                              label: nonZero[i].key,
+                              value: nonZero[i].value,
+                              color: _shade(
+                                category.colorIn(context),
+                                i,
+                                nonZero.length,
                               ),
-                          ],
-                        ),
+                            ),
+                            total: total,
+                            dimmed: _drillSubcategory != null &&
+                                _drillSubcategory != nonZero[i].key,
+                            onTap: () => setState(() {
+                              final tapped = nonZero[i].key;
+                              _drillSubcategory =
+                                  _drillSubcategory == tapped ? null : tapped;
+                            }),
+                          ),
                       ],
                     ],
                   ),
@@ -545,42 +528,132 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             error: (e, st) => Text('Error: $e'),
             data: (trend) {
               if (trend.isEmpty) return const SizedBox.shrink();
-              final maxY = trend
+              final peak = trend
                   .map((d) => d.amount)
                   .fold(0.0, (a, b) => a > b ? a : b);
+              // Round the top of the axis up to a whole step, so the highest
+              // gridline is a round number and the peak is not clipped.
+              final step = _niceStep(peak);
+              final maxY = peak <= 0 ? step * 4 : (peak / step).ceil() * step;
+              final labelStyle = TextStyle(
+                color: context.palette.textSecondary,
+                fontSize: 10,
+              );
+              final axisNameStyle = TextStyle(
+                color: context.palette.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              );
+              // One label per this many days, so a year does not try to
+              // print 365 of them on top of each other.
+              final labelEvery = (trend.length / 5).ceil().clamp(1, 999);
+              final dateFormat = switch (_period) {
+                _Period.week => DateFormat('E'),
+                _Period.month => DateFormat('d MMM'),
+                _Period.year => DateFormat('MMM'),
+              };
               return AppCard(
                 child: SizedBox(
-                  height: 160,
+                  height: 210,
                   child: LineChart(
                     LineChartData(
                       minY: 0,
-                      maxY: maxY <= 0 ? 100 : maxY * 1.2,
-                      gridData: const FlGridData(show: false),
-                      titlesData: const FlTitlesData(
-                        topTitles: AxisTitles(
+                      maxY: maxY,
+                      // Horizontal lines only, on the same step as the left
+                      // labels — they are what makes a value readable off
+                      // the axis rather than guessed.
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: step,
+                        getDrawingHorizontalLine: (_) => FlLine(
+                          color: context.palette.divider,
+                          strokeWidth: 1,
+                        ),
+                      ),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(
                           sideTitles: SideTitles(showTitles: false),
                         ),
-                        rightTitles: AxisTitles(
+                        rightTitles: const AxisTitles(
                           sideTitles: SideTitles(showTitles: false),
                         ),
                         leftTitles: AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
+                          axisNameSize: 22,
+                          axisNameWidget: Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text('Spending (THB)', style: axisNameStyle),
+                          ),
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            interval: step,
+                            reservedSize: 46,
+                            getTitlesWidget: (value, meta) {
+                              // The top of the axis carries the axis name;
+                              // repeating the value there reads as clutter.
+                              if (value >= maxY) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Text(
+                                  _compactBaht(value),
+                                  style: labelStyle,
+                                  textAlign: TextAlign.right,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                         bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
+                          axisNameSize: 20,
+                          axisNameWidget: Text(
+                            _period == _Period.year ? 'Month' : 'Date',
+                            style: axisNameStyle,
+                          ),
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            interval: 1,
+                            reservedSize: 26,
+                            getTitlesWidget: (value, meta) {
+                              final i = value.round();
+                              if (i < 0 || i >= trend.length) {
+                                return const SizedBox.shrink();
+                              }
+                              if (i % labelEvery != 0) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  dateFormat.format(trend[i].date),
+                                  style: labelStyle,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                       borderData: FlBorderData(show: false),
                       lineTouchData: LineTouchData(
                         touchTooltipData: LineTouchTooltipData(
-                          getTooltipColor: (_) => AppColors.textPrimary,
+                          getTooltipColor: (_) => context.palette.textPrimary,
                           tooltipRoundedRadius: 8,
+                          // Keep the bubble inside the chart. Without these
+                          // it is drawn above the touched point regardless of
+                          // room, so the highest bar — the one most worth
+                          // reading — had its date and amount clipped by the
+                          // top edge.
+                          fitInsideVertically: true,
+                          fitInsideHorizontally: true,
                           getTooltipItems: (touchedSpots) => [
                             for (final spot in touchedSpots)
                               LineTooltipItem(
-                                Formatters.currency(spot.y),
-                                const TextStyle(
-                                  color: Colors.white,
+                                // The date as well as the amount: the axis
+                                // only labels every few days, so a touched
+                                // point in between was otherwise unnamed.
+                                '${Formatters.date(trend[spot.x.round()].date)}\n'
+                                '${Formatters.currency(spot.y)}',
+                                TextStyle(
+                                  color: context.palette.surface,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,
                                 ),
@@ -590,17 +663,17 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         getTouchedSpotIndicator: (barData, indexes) => [
                           for (final _ in indexes)
                             TouchedSpotIndicatorData(
-                              const FlLine(
-                                color: AppColors.primaryDark,
+                              FlLine(
+                                color: context.palette.primaryDark,
                                 strokeWidth: 2,
                               ),
                               FlDotData(
                                 getDotPainter: (spot, percent, bar, index) =>
                                     FlDotCirclePainter(
                                       radius: 4,
-                                      color: AppColors.primary,
+                                      color: context.palette.primary,
                                       strokeWidth: 2,
-                                      strokeColor: Colors.white,
+                                      strokeColor: context.palette.surface,
                                     ),
                               ),
                             ),
@@ -613,12 +686,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                               FlSpot(i.toDouble(), trend[i].amount),
                           ],
                           isCurved: true,
-                          color: AppColors.primary,
+                          color: context.palette.primary,
                           barWidth: 3,
                           dotData: const FlDotData(show: false),
                           belowBarData: BarAreaData(
                             show: true,
-                            color: AppColors.primary.withValues(alpha: 0.12),
+                            color: context.palette.primary.withValues(alpha: 0.12),
                           ),
                         ),
                       ],
@@ -632,11 +705,16 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           insightAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (e, st) => const SizedBox.shrink(),
-            data: (insight) => Container(
+            // An empty insight means the period is too short to say anything
+            // honest about (a week). Hide the card rather than draw an empty
+            // one — see data/insight_builder.dart.
+            data: (insight) => insight.text.isEmpty
+                ? const SizedBox.shrink()
+                : Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF6C5CE7), AppColors.primary],
+                gradient: LinearGradient(
+                  colors: [const Color(0xFF6C5CE7), context.palette.primary],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -708,12 +786,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                           .where((i) => i.subCategory == _drillSubcategory)
                           .toList();
                 if (items.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
                       child: Text(
                         'No transactions match.',
-                        style: TextStyle(color: AppColors.textSecondary),
+                        style: TextStyle(color: context.palette.textSecondary),
                       ),
                     ),
                   );
@@ -752,7 +830,7 @@ class _HealthScoreCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tier = health.overall.tier;
-    final color = _tierColor(tier);
+    final color = _tierColor(context, tier);
 
     return AppCard(
       child: Column(
@@ -822,7 +900,7 @@ class _MetricRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _tierColor(metric.score.tier);
+    final color = _tierColor(context, metric.score.tier);
     final explanation = _metricExplanations[metric.id];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -853,13 +931,13 @@ class _MetricRow extends StatelessWidget {
                       height: 1.35,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.textPrimary,
+                      color: context.palette.textPrimary,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.info_outline,
                       size: 14,
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                     ),
                   ),
                 ],
@@ -881,19 +959,218 @@ class _MetricRow extends StatelessWidget {
           child: LinearProgressIndicator(
             value: (metric.score / 100).clamp(0, 1),
             minHeight: 6,
-            backgroundColor: AppColors.divider,
+            backgroundColor: context.palette.divider,
             valueColor: AlwaysStoppedAnimation(color),
           ),
         ),
         const SizedBox(height: 5),
         Text(
           metric.detail,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: context.palette.textSecondary,
             fontSize: 11.5,
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A round step for the spending axis, so labels read 100 / 200 / 300 rather
+/// than 137.4 / 274.8. Targets four gridlines.
+double _niceStep(double peak) {
+  if (peak <= 0) return 25;
+  final raw = peak / 4;
+  final magnitude = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+  final normalized = raw / magnitude;
+  final multiplier = normalized <= 1
+      ? 1.0
+      : normalized <= 2
+          ? 2.0
+          : normalized <= 5
+              ? 5.0
+              : 10.0;
+  return multiplier * magnitude;
+}
+
+/// Axis-sized money: the full "THB 1,250.00" does not fit a tick label.
+String _compactBaht(double value) {
+  if (value >= 1000) {
+    final thousands = value / 1000;
+    final text = thousands >= 10
+        ? thousands.round().toString()
+        : thousands.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+    return '$text' 'k';
+  }
+  return value.round().toString();
+}
+
+/// One donut slice, independent of whether it came from a category or a
+/// subcategory — both donuts label their slices the same way.
+class _Slice {
+  const _Slice({required this.label, required this.value, required this.color});
+
+  final String label;
+  final double value;
+  final Color color;
+}
+
+/// Below this share of the total, a slice's arc is too narrow to hold its
+/// own amount, and the label goes outside on a leader line instead.
+const _insideLabelMinShare = 0.08;
+
+const _donutHeight = 268.0;
+const _donutCenterRadius = 54.0;
+const _donutRingWidth = 40.0;
+
+List<PieChartSectionData> _donutSections(
+  BuildContext context,
+  List<_Slice> slices,
+  double total, {
+  String? dimmedExcept,
+}) {
+  return [
+    for (final slice in slices)
+      () {
+        final share = total <= 0 ? 0.0 : slice.value / total;
+        final fitsInside = share >= _insideLabelMinShare;
+        final dimmed = dimmedExcept != null && dimmedExcept != slice.label;
+        return PieChartSectionData(
+          value: slice.value,
+          color: slice.color.withValues(alpha: dimmed ? 0.35 : 1),
+          radius: _donutRingWidth,
+          showTitle: fitsInside,
+          title: _compactBaht(slice.value),
+          titleStyle: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 11,
+          ),
+          // Small slices get an outside label with a short leader, because a
+          // 2%-wide arc cannot hold the text and a chart that only labels
+          // what happens to fit leaves the small categories unreadable.
+          badgeWidget:
+              fitsInside ? null : _OutsideSliceLabel(slice: slice, dimmed: dimmed),
+          badgePositionPercentageOffset: 1.55,
+        );
+      }(),
+  ];
+}
+
+/// The amount for a slice too thin to hold it, sitting just outside the ring
+/// with a stub of a leader line pointing back at its arc.
+class _OutsideSliceLabel extends StatelessWidget {
+  const _OutsideSliceLabel({required this.slice, required this.dimmed});
+
+  final _Slice slice;
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: dimmed ? 0.4 : 1,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 7, height: 1.4, color: slice.color),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: context.palette.surface,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: slice.color, width: 1),
+            ),
+            child: Text(
+              _compactBaht(slice.value),
+              style: TextStyle(
+                color: slice.color,
+                fontWeight: FontWeight.w700,
+                fontSize: 10,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A legend row carrying the exact amount and share.
+///
+/// The donut labels are abbreviated to fit the geometry ("1.2k"); this is
+/// where the real number lives, for every slice including the ones too small
+/// to label on the chart at all.
+class _LegendRow extends StatelessWidget {
+  const _LegendRow({
+    required this.slice,
+    required this.total,
+    this.onTap,
+    this.dimmed = false,
+    this.leading,
+  });
+
+  final _Slice slice;
+  final double total;
+  final VoidCallback? onTap;
+  final bool dimmed;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final share = total <= 0 ? 0.0 : slice.value / total * 100;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Opacity(
+        opacity: dimmed ? 0.4 : 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+          child: Row(
+            children: [
+              leading ??
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: slice.color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  slice.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                Formatters.currency(slice.value),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 42,
+                child: Text(
+                  '${share.toStringAsFixed(share >= 10 ? 0 : 1)}%',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
