@@ -166,6 +166,76 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
     }
   }
 
+  /// How to photograph a receipt so it reads well.
+  ///
+  /// Every line here comes from a real failure, not from general advice. The
+  /// overlap rules in particular: a capture that ended between a product's
+  /// name and its price line made the model invent a price, and one that
+  /// stopped short of the bottom made it invent the total.
+  Widget _captureGuide(BuildContext context, {required bool addingPage}) {
+    final tips = addingPage
+        ? const [
+            'Start this photo a few lines ABOVE where the last one ended',
+            'Never cut between an item and its price — they print on '
+                'separate lines',
+            'Keep the same order, top to bottom. Do not shuffle pages',
+            'On the last page, include the total at the bottom',
+          ]
+        : const [
+            'Lay the receipt flat and fill the frame',
+            'Straight on, not at an angle, with even light and no shadow',
+            'Include the shop name at the top and the total at the bottom',
+            'Too long for one shot? Take it as pages — overlap a few lines '
+                'between them',
+          ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.palette.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tips_and_updates_outlined,
+                  size: 18, color: context.palette.primary),
+              const SizedBox(width: 8),
+              Text(
+                addingPage ? 'Photographing the next page' : 'For a good scan',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 13.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final tip in tips)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.check, size: 14, color: context.palette.success),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(tip,
+                        style: TextStyle(
+                            color: context.palette.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.3)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // No fake viewfinder.
@@ -238,6 +308,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
                 ),
               ],
               const SizedBox(height: 8),
+              _captureGuide(context, addingPage: addingPage),
               Icon(Icons.receipt_long_outlined,
                   size: 64, color: context.palette.primary.withValues(alpha: 0.5)),
               const SizedBox(height: 16),

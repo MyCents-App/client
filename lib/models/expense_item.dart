@@ -16,6 +16,7 @@ class ExpenseItem {
     this.isManual = false,
     this.isCorrected = false,
     this.isShare = false,
+    this.isDuplicateSuspect = false,
   });
 
   final String id;
@@ -48,6 +49,15 @@ class ExpenseItem {
   /// ASSIGNMENT id, not an expense_items id, which is why the PATCH cannot
   /// find it.
   final bool isShare;
+
+  /// This line may be the same purchase as another on the same receipt,
+  /// doubled by an overlapping multi-photo capture (migration 0010).
+  ///
+  /// Set when the names match but the prices disagree — which happens when a
+  /// photo cuts between a product's name and its price line, leaving the
+  /// model to supply a price from elsewhere. Neither copy can be deleted
+  /// safely, so both are flagged and the user decides.
+  final bool isDuplicateSuspect;
   bool isCorrected;
 
   /// Items resolved automatically with reasonable confidence.
@@ -81,6 +91,7 @@ class ExpenseItem {
       confidence: confidence ?? this.confidence,
       isManual: isManual,
       isShare: isShare,
+      isDuplicateSuspect: isDuplicateSuspect,
       isCorrected: isCorrected ?? this.isCorrected,
     );
   }

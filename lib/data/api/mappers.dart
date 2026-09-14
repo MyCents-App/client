@@ -94,6 +94,7 @@ class Mappers {
       confidence: needsReview ? 0 : money(json['pipelineConfidence']),
       isManual: json['isManual'] as bool? ?? false,
       isShare: json['isShare'] == true,
+      isDuplicateSuspect: json['isDuplicateSuspect'] == true,
       isCorrected: json['isUserCorrected'] as bool? ?? false,
     );
   }

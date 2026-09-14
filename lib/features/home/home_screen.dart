@@ -8,6 +8,7 @@ import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/expense_row.dart';
+import '../../widgets/getting_started_card.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../../widgets/formatters.dart';
 
@@ -89,6 +90,7 @@ class _HomeBody extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
+          const GettingStartedCard(),
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(

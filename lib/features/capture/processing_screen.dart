@@ -80,12 +80,14 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
         context.pushReplacement('/review/${receipt.id}');
       }
     } on ApiException catch (e) {
+      debugPrint('extraction failed: $e');
       if (!mounted || _cancelled) return;
       setState(() {
         _error = e.userMessage;
         _stageTimer?.cancel();
       });
     } catch (e) {
+      debugPrint('extraction failed (unexpected): $e');
       if (!mounted || _cancelled) return;
       setState(() {
         _error = 'Something went wrong reading that receipt. Please try again.';

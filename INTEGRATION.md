@@ -100,12 +100,48 @@ only place it becomes a double.
 the order received, so an item split across a page tear rejoins. Never
 reorder `imagePaths`.
 
+## Guidance on screen
+
+Three places tell the user what the app needs from them, and each says it where
+it applies rather than all at once:
+
+- **Home** — a dismissible "How MyCents works" card, four steps, **one line
+  each**. Dismissal is remembered in `shared_preferences`. A walkthrough people
+  finish is one they can read at a glance.
+- **Capture** — a "For a good scan" card that swaps to page-specific advice
+  when adding a page. Every line comes from a real failure: a capture that
+  ended between a product's name and its price line made the model invent a
+  price, and one that stopped short of the bottom made it invent the total.
+- **Extraction review** — "Please check every line before continuing", naming
+  what to check (names, prices, the date, shop and total). Stated plainly
+  because extraction is exactly right about two thirds of the time, so
+  reviewing is load-bearing rather than politeness.
+
+## Duplicate flags on the review screen
+
+A multi-photo capture can return the same purchase twice. The backend deletes
+only what it can prove and **flags what it cannot** — where the names match but
+the prices disagree, which happens when a photo cuts between a name and its
+price line. `ExpenseItem.isDuplicateSuspect` carries that flag, and the review
+screen leads with an amber card naming those lines plus a `possible duplicate`
+badge on the rows. Both copies are flagged, never just one: marking one leaves
+the user comparing a flagged line against an unflagged one.
+
 ## When the engine is offline
 
 The engine runs on a GPU workstation behind a tunnel that is regularly off,
 and only scanning depends on it. Two things make that legible rather than
 mysterious:
 
+- **The readiness check sends the same headers as everything else.** It used to
+  be a bare `GET /ready` with none, so it never carried
+  `ngrok-skip-browser-warning` — and an HTML interstitial where JSON was
+  expected made a healthy engine report itself offline. Its timeout also went
+  8s -> 20s: a slow tunnelled answer from a phone is not the same as no answer.
+- **Both failure paths log.** `ready()` swallowed everything in `catch (_)` and
+  the extraction error state set a message without logging it, so neither a
+  false "offline" nor a genuinely failed scan left any trace at all. Debugging
+  blind cost an hour.
 - **`EngineUnreachableException`** — raised on a socket error, a timeout, and
   on a non-JSON reply. That last one matters: ngrok answers with an HTML page
   (`ERR_NGROK_3200`) when no agent is connected, so HTML where JSON was

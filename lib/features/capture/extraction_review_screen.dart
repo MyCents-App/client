@@ -158,10 +158,82 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               children: [
-                Text(
-                  "Check that we read this receipt correctly before we categorize it — "
-                  "it's easier to fix a name or price now than after categorization.",
-                  style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5, height: 1.4),
+                // Stated plainly rather than softened. On held-out receipts
+                // the model gets every line exactly right 67.6% of the time,
+                // so roughly one receipt in three needs a correction — and a
+                // wrong number the user waved through is worse than a slow
+                // review.
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: context.palette.primary.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: context.palette.primary.withValues(alpha: 0.25)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.fact_check_outlined,
+                              size: 18, color: context.palette.primary),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Please check every line before continuing',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 13.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'This was read automatically from your photo, and it '
+                        'is not always right. Tap anything to fix it:',
+                        style: TextStyle(
+                            color: context.palette.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.35),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final line in const [
+                        'Item names — Thai text is easily misread',
+                        'Prices — check the ones that look surprising',
+                        'The date — it defaults to today if none was found',
+                        'The shop name and total',
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('•  ',
+                                  style: TextStyle(
+                                      color: context.palette.textSecondary,
+                                      fontSize: 12.5)),
+                              Expanded(
+                                child: Text(line,
+                                    style: TextStyle(
+                                        color: context.palette.textSecondary,
+                                        fontSize: 12.5,
+                                        height: 1.3)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      Text(
+                        "It's far easier to fix a name or price now than "
+                        'after categorization.',
+                        style: TextStyle(
+                            color: context.palette.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.35),
+                      ),
+                    ],
+                  ),
                 ),
                 if (!draft.reconciles) ...[
                   const SizedBox(height: 12),

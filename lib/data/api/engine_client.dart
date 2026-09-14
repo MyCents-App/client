@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:convert';
 import 'dart:io';
 
@@ -78,12 +79,27 @@ class EngineClient {
   Future<bool> ready() async {
     try {
       final response = await _client
-          .get(Uri.parse('$_base/ready'))
-          .timeout(const Duration(seconds: 8));
-      if (response.statusCode != 200) return false;
+          // _authHeaders, not a bare GET. This call used to send no headers at
+          // all, so it never carried `ngrok-skip-browser-warning` — and an
+          // HTML interstitial where JSON was expected made a healthy engine
+          // report itself offline.
+          .get(Uri.parse('$_base/ready'), headers: _authHeaders)
+          // 8s was too tight for a tunnelled call from a phone on mobile
+          // data; a slow answer is not the same as no answer.
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        debugPrint('engine /ready: HTTP ${response.statusCode} '
+            '${response.body.substring(0, response.body.length.clamp(0, 120))}');
+        return false;
+      }
       final body = jsonDecode(response.body);
-      return body is Map && body['ok'] == true;
-    } catch (_) {
+      final ok = body is Map && body['ok'] == true;
+      if (!ok) debugPrint('engine /ready: answered but not ready: $body');
+      return ok;
+    } catch (e) {
+      // Never silent. A readiness check that fails without saying why sends
+      // the user hunting through their own connection.
+      debugPrint('engine /ready failed: $e');
       return false;
     }
   }

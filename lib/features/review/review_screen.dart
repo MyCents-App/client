@@ -10,6 +10,7 @@ import '../../models/receipt.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/app_palette.dart';
+import '../../widgets/formatters.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
@@ -369,6 +370,89 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     return _members.where((m) => m.id == id).firstOrNull?.displayName ?? 'Someone';
   }
 
+  /// Names the lines a multi-photo capture may have doubled.
+  Widget _duplicateWarning(BuildContext context, List<ExpenseItem> items) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: context.palette.warning.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: context.palette.warning.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.copy_all_outlined,
+                    size: 18, color: context.palette.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${items.length} lines may be the same purchase twice',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Your photos overlapped and these came back with matching names '
+              'but different prices, so one of them is probably wrong. Check '
+              'them against the receipt and delete the wrong one.',
+              style: TextStyle(
+                  color: context.palette.textSecondary,
+                  fontSize: 12.5,
+                  height: 1.35),
+            ),
+            const SizedBox(height: 10),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Icon(Icons.chevron_right,
+                        size: 15, color: context.palette.textSecondary),
+                    Expanded(
+                      child: Text(item.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5)),
+                    ),
+                    Text(Formatters.currency(item.price),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A badge on the row itself, so the warning above can be matched to a line.
+  Widget _duplicateBadge(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: context.palette.warning.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        'possible duplicate',
+        style: TextStyle(
+            color: context.palette.warning,
+            fontSize: 10,
+            fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+
   Widget _sharedWithRow(ExpenseItem item) {
     final shares = _sharesFor(item.id).keys.toSet();
     final others = shares.where((id) => id != _meId).toList();
@@ -625,6 +709,8 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     final receipt = widget.receipt;
     final auto = receipt.items.where((i) => i.isAutoCategorized || i.isUserSet).toList();
     final needsInput = receipt.items.where((i) => i.needsInput).toList();
+    final duplicates =
+        receipt.items.where((i) => i.isDuplicateSuspect).toList();
 
     return Column(
       children: [
@@ -632,6 +718,10 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
+              // The whole point of the flag: say which lines to look at, so
+              // the user checks two rows against the paper rather than
+              // re-reading a 23-line receipt.
+              if (duplicates.isNotEmpty) _duplicateWarning(context, duplicates),
               AppCard(
                 child: Row(
                   children: [
@@ -718,7 +808,16 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(item.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      if (item.isDuplicateSuspect) _duplicateBadge(context),
+                    ],
+                  ),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
@@ -778,7 +877,16 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
             Row(
               children: [
                 Expanded(
-                  child: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(item.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      if (item.isDuplicateSuspect) _duplicateBadge(context),
+                    ],
+                  ),
                 ),
                 GestureDetector(
                   onTap: () => _editPrice(item),
