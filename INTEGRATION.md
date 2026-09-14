@@ -159,6 +159,29 @@ all, so any error left the spinner turning forever with the ✕ as the only
 escape; it shows the message with **Try again** / **Back**, and retrying does
 not re-take the photos.
 
+## A provider that reads user data must watch `dataRevisionProvider`
+
+This has now caused two bugs, so it is worth stating as a rule rather than a
+note. Every mutation screen bumps `dataRevisionProvider`; a provider that does
+not watch it keeps serving whatever it computed first.
+
+- **Sign-out showed one account's history to another** (HANDOVER §3b) — the
+  long-lived expense/receipt/notification providers were not invalidated.
+- **The Analytics insight card froze.** `insightProvider` was the only
+  analytics provider without `ref.watch(dataRevisionProvider)`, so after
+  expenses were added to the previous month it went on reporting
+  "1388% more than last month" — a figure that had been correct when it was
+  computed and described data that no longer existed. Its twelve neighbours
+  all watch the revision; this one did not.
+
+**`autoDispose` is not a substitute.** It disposes only when nothing is
+watching, and a screen watches its providers for exactly as long as the user is
+looking at them — which is when staleness is visible.
+
+**Verifying a caching fix needs a hot RESTART, not a reload.** Hot reload
+preserves state, including every Riverpod cache, so a stale value survives the
+fix that was meant to clear it. That cost a round of "it's still wrong".
+
 ## Not wired yet
 
 - **FCM push.** Notifications are stored and readable; nothing pushes to the

@@ -96,6 +96,11 @@ final spendingTrendProvider = FutureProvider.autoDispose
 
 final insightProvider =
     FutureProvider.autoDispose.family<RagInsight, DateRange>((ref, range) async {
+  // Watch the revision like every other analytics provider. Without it the
+  // card computed once per date range and kept that sentence: adding an
+  // expense refreshed the donut, the trend and the health score around it
+  // while the insight went on describing figures that no longer existed.
+  ref.watch(dataRevisionProvider);
   final repo = ref.watch(repositoryProvider);
   return repo.getInsight(range);
 });
