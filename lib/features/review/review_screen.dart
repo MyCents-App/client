@@ -15,6 +15,7 @@ import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
 import '../../widgets/confidence_tag.dart';
+import '../../widgets/item_name_text.dart';
 
 /// Sentinel id for "me" in an item's assignee set — the confirming user is
 /// always an implicit participant and isn't itself a [Friend]/[Assignment].
@@ -418,8 +419,10 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                     Icon(Icons.chevron_right,
                         size: 15, color: context.palette.textSecondary),
                     Expanded(
-                      child: Text(item.name,
-                          overflow: TextOverflow.ellipsis,
+                      child: ItemNameText(
+                          original: item.name,
+                          english: item.nameEn,
+                          asPrinted: true,
                           style: const TextStyle(fontSize: 12.5)),
                     ),
                     Text(Formatters.currency(item.price),
@@ -811,8 +814,10 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(item.name,
-                            overflow: TextOverflow.ellipsis,
+                        child: ItemNameText(
+                            original: item.name,
+                            english: item.nameEn,
+                            asPrinted: true,
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                       if (item.isDuplicateSuspect) _duplicateBadge(context),
@@ -880,8 +885,10 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                   child: Row(
                     children: [
                       Flexible(
-                        child: Text(item.name,
-                            overflow: TextOverflow.ellipsis,
+                        child: ItemNameText(
+                            original: item.name,
+                            english: item.nameEn,
+                            asPrinted: true,
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                       if (item.isDuplicateSuspect) _duplicateBadge(context),

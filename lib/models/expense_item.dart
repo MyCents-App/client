@@ -7,6 +7,7 @@ class ExpenseItem {
     required this.id,
     this.receiptId,
     required this.name,
+    this.nameEn,
     required this.price,
     required this.category,
     this.subCategory = otherSubcategory,
@@ -22,6 +23,12 @@ class ExpenseItem {
   final String id;
   final String? receiptId;
   String name;
+
+  /// English rendering of [name] for display. [name] is what the receipt
+  /// printed and what the backend categorized on; this is only ever shown.
+  /// Comes from the server (catalog) when known, else from on-device
+  /// translation, else null — in which case the UI falls back to [name].
+  String? nameEn;
   double price;
   Category category;
 
@@ -71,6 +78,7 @@ class ExpenseItem {
 
   ExpenseItem copyWith({
     String? name,
+    String? nameEn,
     double? price,
     Category? category,
     String? subCategory,
@@ -83,6 +91,7 @@ class ExpenseItem {
       id: id,
       receiptId: receiptId,
       name: name ?? this.name,
+      nameEn: nameEn ?? this.nameEn,
       price: price ?? this.price,
       category: category ?? this.category,
       subCategory: subCategory ?? this.subCategory,

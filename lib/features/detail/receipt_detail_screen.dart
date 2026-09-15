@@ -11,6 +11,7 @@ import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/category_badge.dart';
 import '../../widgets/formatters.dart';
+import '../../widgets/item_name_text.dart';
 import '../../widgets/receipt_image.dart';
 
 class ReceiptDetailScreen extends ConsumerWidget {
@@ -116,7 +117,11 @@ class _DetailBody extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
-                    child: Text(receipt.shopName,
+                    child: ItemNameText(
+                        original: receipt.shopName,
+                        english: receipt.shopNameEn,
+                        showSecondary: true,
+                        maxLines: 2,
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                   ),
                   Container(
@@ -163,7 +168,11 @@ class _DetailBody extends ConsumerWidget {
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     leading: CategoryIcon(item.category, size: 36),
-                    title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    title: ItemNameText(
+                        original: item.name,
+                        english: item.nameEn,
+                        showSecondary: true,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: CategoryBadge(item.category, dense: true),
                     trailing: AmountText(item.price, negative: true),
                     onTap: () => context.push('/manual-entry', extra: item),

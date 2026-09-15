@@ -119,6 +119,7 @@ class RestApiRepository implements MyCentsRepository {
   Future<ExpenseItem> addManualExpense(ExpenseItem item) async {
     final json = await _api.post('/api/v1/expenses', body: {
       'name': item.name,
+      if (item.nameEn != null) 'nameEn': item.nameEn,
       'price': item.price,
       'category': item.category.label,
       'subcategory': item.subCategory,
@@ -131,6 +132,7 @@ class RestApiRepository implements MyCentsRepository {
   Future<void> updateExpenseItem(ExpenseItem item) async {
     await _api.patch('/api/v1/expenses/${item.id}', body: {
       'name': item.name,
+      if (item.nameEn != null) 'nameEn': item.nameEn,
       'price': item.price,
       'category': item.category.label,
       'subcategory': item.subCategory,
@@ -233,6 +235,7 @@ class RestApiRepository implements MyCentsRepository {
   Future<Receipt> categorizeReceipt(ExtractionDraft draft) async {
     final json = await _api.post('/api/v1/receipts/categorize', body: {
       'shopName': draft.shopName,
+      if (draft.shopNameEn != null) 'shopNameEn': draft.shopNameEn,
       'receiptDate': _iso(draft.date),
       'currency': 'THB',
       'mode': draft.mode == ReceiptMode.long ? 'long' : 'short',
@@ -241,8 +244,16 @@ class RestApiRepository implements MyCentsRepository {
       if (draft.basketDiscount != null) 'basketDiscount': draft.basketDiscount,
       // The user's edits are already applied to these — this posts what they
       // confirmed, not what the engine originally read.
+      // nameEn is the phone's translation; the backend replaces it with the
+      // catalog's English when the item is a known product and stores it
+      // otherwise, so the next scan of the same item gets it for free.
       'items': [
-        for (final i in draft.items) {'name': i.name, 'price': i.price},
+        for (final i in draft.items)
+          {
+            'name': i.name,
+            if (i.nameEn != null) 'nameEn': i.nameEn,
+            'price': i.price,
+          },
       ],
       'ocrTexts': draft.ocrTexts,
     }) as Map<String, dynamic>;
@@ -265,6 +276,7 @@ class RestApiRepository implements MyCentsRepository {
         'category': item.category.label,
         'subcategory': item.subCategory,
         'name': item.name,
+        if (item.nameEn != null) 'nameEn': item.nameEn,
         'price': item.price,
       });
     }

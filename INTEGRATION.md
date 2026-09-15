@@ -243,6 +243,42 @@ dark variants via `category.colorIn(context)`.
 `prefer_const_constructors` is enabled: the palette migration stripped ~97
 `const` tokens and nothing flagged it.
 
+## Translation (16 Sep 2026)
+
+Names come from the engine in the language the receipt printed — Thai,
+almost always — and the app can now show English beside or instead of them.
+Translation is a **display layer**: `name` is what the engine read and what
+the backend categorized, and it is never replaced. English rides along in
+`nameEn` / `shopNameEn` (`DraftItem`, `ExtractionDraft`, `ExpenseItem`,
+`Receipt`), all nullable.
+
+Where the English comes from, in order:
+
+1. **The backend**, when the item is a known product (`products.name_alt`,
+   backfilled for the whole catalog). It arrives on `/receipts/categorize`
+   and every list endpoint and wins over anything the phone produced.
+2. **The phone**, via `google_mlkit_translation` — Google Translate's offline
+   models, free, no key. `TranslationService` (`lib/data/translation_service.dart`)
+   memoizes per string and returns null for anything with no Thai script, a
+   missing pack, or an error. The capture screen kicks off the ~30 MB Thai +
+   English pack download (Wi-Fi only, once). The extraction review screen
+   fills `nameEn` for the draft and lets the user edit it; that is what gets
+   POSTed, and the learning loop caches it in the catalog for everyone.
+3. **Nothing** — the UI shows the Thai.
+
+Rendering goes through one widget, `ItemNameText`. The two review screens
+pass `asPrinted: true` — Thai on top, English underneath, always, because the
+user is checking against the paper in their hand. History, receipt detail
+and analytics follow **Profile → Account settings → Item names** ("As
+printed" / "English"), a `shared_preferences` choice like the theme; the
+default is English unless the phone's locale is Thai. History search matches
+both languages.
+
+ML Kit is Android/iOS only, so `translationServiceProvider` swaps in a no-op
+translator on web; the mock build compiles everywhere. iOS deployment target
+went 13.0 → 15.5 for the plugin. Tests use a fake `Translator`; the widget
+tree never touches ML Kit directly.
+
 ## Analytics
 
 - The **trend chart** labels both axes — "Spending (THB)" against round tick

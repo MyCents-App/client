@@ -6,6 +6,7 @@ import '../theme/app_palette.dart';
 import 'amount_text.dart';
 import 'category_badge.dart';
 import 'confidence_tag.dart';
+import 'item_name_text.dart';
 
 class ExpenseRow extends StatelessWidget {
   const ExpenseRow({super.key, required this.item, this.onTap});
@@ -28,10 +29,9 @@ class ExpenseRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ItemNameText(
+                    original: item.name,
+                    english: item.nameEn,
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
                   ),
                   const SizedBox(height: 3),

@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../config/app_config.dart';
 import '../../models/receipt.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/translation_providers.dart';
 import '../../theme/app_palette.dart';
 import '../../providers/capture_session_provider.dart';
 
@@ -61,6 +62,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
   void initState() {
     super.initState();
     _checkEngine();
+    // Fetch the Thai/English packs (~30 MB each, once, Wi-Fi only) while
+    // the user is still framing the photo, so the extraction review screen
+    // can translate offline. Fire-and-forget: nothing about scanning waits
+    // on it, and a phone on mobile data just shows Thai until it has Wi-Fi.
+    ref.read(translationServiceProvider).ensureModel();
     // Go straight to the camera.
     //
     // The frame below is a mock viewfinder — it never showed a live preview,

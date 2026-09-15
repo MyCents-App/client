@@ -77,6 +77,12 @@ class Mappers {
         monthlyBudget: money(json['monthlyBudget']),
       );
 
+  /// A blank English name is no English name.
+  static String? _nonEmpty(Object? value) {
+    final text = value?.toString().trim();
+    return (text == null || text.isEmpty) ? null : text;
+  }
+
   static ExpenseItem expenseItem(Map<String, dynamic> json) {
     final resolved = categoryOrNull(json['category']);
     final needsReview = resolved == null;
@@ -84,6 +90,7 @@ class Mappers {
       id: json['id'] as String,
       receiptId: json['receiptId'] as String?,
       name: json['name'] as String? ?? '',
+      nameEn: _nonEmpty(json['nameEn']),
       price: money(json['price']),
       category: resolved ?? unresolvedCategory,
       subCategory: json['subcategory'] as String? ?? otherSubcategory,
@@ -106,6 +113,7 @@ class Mappers {
     return ExpenseItem(
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
+      nameEn: _nonEmpty(json['nameEn']),
       price: money(json['price']),
       category: resolved ?? unresolvedCategory,
       subCategory: json['subcategory'] as String? ?? otherSubcategory,
@@ -139,6 +147,7 @@ class Mappers {
     return Receipt(
       id: json['id'] as String,
       shopName: json['shopName'] as String? ?? 'Unknown',
+      shopNameEn: _nonEmpty(json['shopNameEn']),
       date: date(json['receiptDate'] ?? json['createdAt']),
       ocrEngine: 'Surya',
       status: receiptStatus(json['status'] as String?),

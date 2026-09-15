@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api/api_exception.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/translation_providers.dart';
 import '../../theme/app_palette.dart';
 
 /// Edit the profile fields the user owns.
@@ -70,6 +71,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     final unchanged = _nameController.text.trim() == (user?.displayName ?? '');
+    final language = ref.watch(displayLanguageProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Account Settings')),
@@ -114,6 +116,35 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Text('Save changes'),
+            ),
+            const SizedBox(height: 28),
+            // A phone-level preference like the theme, so it lives outside
+            // the form and needs no Save.
+            const Text('Item names',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(
+              'Receipts are read as printed. Show them that way, or in '
+              'English where a translation is known.',
+              style: TextStyle(color: context.palette.textSecondary, fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
+            SegmentedButton<DisplayLanguage>(
+              segments: const [
+                ButtonSegment(
+                  value: DisplayLanguage.original,
+                  label: Text('As printed'),
+                  icon: Icon(Icons.receipt_long_outlined),
+                ),
+                ButtonSegment(
+                  value: DisplayLanguage.english,
+                  label: Text('English'),
+                  icon: Icon(Icons.translate),
+                ),
+              ],
+              selected: {language},
+              onSelectionChanged: (chosen) =>
+                  ref.read(displayLanguageProvider.notifier).set(chosen.first),
             ),
             const SizedBox(height: 20),
             Container(

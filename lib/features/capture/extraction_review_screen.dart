@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../data/translation_service.dart';
 import '../../models/receipt.dart';
 import '../../providers/capture_session_provider.dart';
+import '../../providers/translation_providers.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/amount_text.dart';
 import '../../widgets/app_card.dart';
@@ -33,6 +35,26 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
     _shopController = TextEditingController(text: widget.draft.shopName);
     _totalController = TextEditingController(text: widget.draft.total.toStringAsFixed(2));
     _date = widget.draft.date;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _translateDraft());
+  }
+
+  /// Fill `nameEn` for every Thai name the engine returned, on the phone.
+  ///
+  /// Happens here, before categorization, so the user sees and can fix the
+  /// English on the same screen where they fix the Thai, and so the draft
+  /// carries it to the backend — which keeps it for items the catalog does
+  /// not know and swaps in the catalog's own English for items it does.
+  /// A missing language pack just leaves `nameEn` null; nothing here can
+  /// block confirming the receipt.
+  Future<void> _translateDraft() async {
+    final service = ref.read(translationServiceProvider);
+    if (!await service.isReady) return;
+    final draft = widget.draft;
+    draft.shopNameEn ??= await service.translate(draft.shopName);
+    for (final item in draft.items) {
+      item.nameEn ??= await service.translate(item.name);
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -44,6 +66,7 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
 
   Future<void> _editItem(DraftItem item) async {
     final nameController = TextEditingController(text: item.name);
+    final nameEnController = TextEditingController(text: item.nameEn ?? '');
     final qtyController = TextEditingController(text: item.quantity.toString());
     final priceController = TextEditingController(text: item.price.toStringAsFixed(2));
     final saved = await showDialog<bool>(
@@ -58,6 +81,18 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
               autofocus: true,
               decoration: const InputDecoration(labelText: 'Item name'),
             ),
+            // Only offered when the printed name is Thai: an English item
+            // has nothing to translate.
+            if (needsTranslation(item.name)) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: nameEnController,
+                decoration: const InputDecoration(
+                  labelText: 'In English',
+                  helperText: 'Auto-translated — fix it if it reads wrong',
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             TextField(
               controller: qtyController,
@@ -82,6 +117,8 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
       setState(() {
         final name = nameController.text.trim();
         if (name.isNotEmpty) item.name = name;
+        final nameEn = nameEnController.text.trim();
+        item.nameEn = nameEn.isEmpty ? null : nameEn;
         item.quantity = int.tryParse(qtyController.text) ?? item.quantity;
         item.price = double.tryParse(priceController.text) ?? item.price;
       });
@@ -265,7 +302,10 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
                 const SizedBox(height: 16),
                 TextField(
                   controller: _shopController,
-                  decoration: const InputDecoration(labelText: 'Merchant name'),
+                  decoration: InputDecoration(
+                    labelText: 'Merchant name',
+                    helperText: draft.shopNameEn,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 InkWell(
@@ -320,6 +360,15 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
                                         color: context.palette.textSecondary),
                                   ],
                                 ),
+                                if (item.nameEn != null) ...[
+                                  const SizedBox(height: 1),
+                                  Text(item.nameEn!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: context.palette.textSecondary,
+                                          fontSize: 12.5)),
+                                ],
                                 const SizedBox(height: 2),
                                 Text('Qty ${item.quantity} · tap to edit',
                                     style: TextStyle(

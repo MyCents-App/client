@@ -10,6 +10,7 @@ class Receipt {
   Receipt({
     required this.id,
     required this.shopName,
+    this.shopNameEn,
     required this.date,
     this.ocrEngine = 'Surya',
     required this.status,
@@ -23,6 +24,10 @@ class Receipt {
 
   final String id;
   final String shopName;
+
+  /// English rendering of [shopName] for display, when one is known. The
+  /// receipt's own text stays in [shopName]; see [ExpenseItem.nameEn].
+  final String? shopNameEn;
   final DateTime date;
   final String ocrEngine;
   ReceiptStatus status;
@@ -44,12 +49,19 @@ class DraftItem {
   DraftItem({
     required this.id,
     required this.name,
+    this.nameEn,
     this.quantity = 1,
     required this.price,
   });
 
   final String id;
   String name;
+
+  /// On-device translation of [name] (ML Kit), filled in on the extraction
+  /// review screen and editable there. Sent to the backend as `nameEn`,
+  /// where the catalog's own English overrides it when the item is known.
+  /// Null until translated, or when [name] has no Thai in it.
+  String? nameEn;
   int quantity;
   double price;
 }
@@ -61,6 +73,7 @@ class ExtractionDraft {
     required this.sampleIds,
     required this.mode,
     required this.shopName,
+    this.shopNameEn,
     required this.date,
     required this.items,
     required this.total,
@@ -78,6 +91,9 @@ class ExtractionDraft {
 
   final ReceiptMode mode;
   String shopName;
+
+  /// See [DraftItem.nameEn].
+  String? shopNameEn;
   DateTime date;
   List<DraftItem> items;
   double total;

@@ -149,7 +149,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   }
                   if (_query.trim().isNotEmpty) {
                     final q = _query.trim().toLowerCase();
-                    if (!i.name.toLowerCase().contains(q)) return false;
+                    // Either language: a user reading English types "egg",
+                    // not "ไข่".
+                    if (!i.name.toLowerCase().contains(q) &&
+                        !(i.nameEn?.toLowerCase().contains(q) ?? false)) {
+                      return false;
+                    }
                   }
                   return true;
                 }).toList();
