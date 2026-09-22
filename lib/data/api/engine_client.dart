@@ -8,31 +8,34 @@ import 'package:http/http.dart' as http;
 import '../../config/app_config.dart';
 import 'api_exception.dart';
 
-/// Client for the extraction engine (Surya OCR + the fine-tuned model).
+/// Client for the extraction engine (Surya OCR + the fine-tuned model),
+/// reached THROUGH the backend at `/api/v1/engine/*`.
 ///
-/// The app talks to the engine DIRECTLY rather than through the backend: the
-/// engine runs on a GPU host reached over a tunnel, and routing multi-megabyte
-/// photos through the backend first would double the upload for no benefit.
+/// It used to talk to the GPU host directly, carrying the engine's API key
+/// compiled into the APK — which meant anyone who unzipped the app owned
+/// the GPU. Now the backend holds the key and forwards the request behind
+/// the same Firebase token every other call uses, rate limited per account.
+/// The photo crosses the network twice; receipts are a few MB and the
+/// engine takes 3-6 s, so it does not show.
 ///
-/// The engine's response is deliberately shaped like the backend's
-/// `POST /api/v1/receipts/categorize` body, so the confirmed draft is
-/// forwarded with the user's edits applied and no field renaming.
+/// Bodies and status codes come back exactly as the engine produced them
+/// (the backend forwards, it does not interpret), so the response is still
+/// shaped like `POST /api/v1/receipts/categorize` and the error handling
+/// below is unchanged. Two statuses are the backend's own: 503 when no
+/// engine is configured, 502 when it cannot be reached.
 class EngineClient {
-  EngineClient({http.Client? client}) : _client = client ?? http.Client();
+  EngineClient({http.Client? client, required Future<String> Function() token})
+      : _client = client ?? http.Client(),
+        _token = token; // ignore: prefer_initializing_formals
 
   final http.Client _client;
+  final Future<String> Function() _token;
 
-  String get _base => AppConfig.engineBaseUrl;
+  String get _base => '${AppConfig.apiBaseUrl}/api/v1/engine';
 
-  Map<String, String> get _authHeaders => {
-        if (AppConfig.engineApiKey.isNotEmpty)
-          'X-API-Key': AppConfig.engineApiKey,
-        // The engine is behind a free-plan ngrok tunnel, which intercepts
-        // BROWSER requests with an HTML interstitial instead of proxying them.
-        // Native Android and iOS are unaffected, but a Flutter-web build would
-        // get that HTML back where it expected JSON, so send it everywhere
-        // rather than leaving a platform-shaped trap.
-        'ngrok-skip-browser-warning': '1',
+  Future<Map<String, String>> _authHeaders() async => {
+        'Authorization': 'Bearer ${await _token()}',
+        'Accept': 'application/json',
       };
 
   /// Extract one receipt from one or more photos.
@@ -47,8 +50,8 @@ class EngineClient {
       throw ApiException('No photos to extract.');
     }
 
-    final request = http.MultipartRequest('POST', Uri.parse('$_base/v1/extract'))
-      ..headers.addAll(_authHeaders);
+    final request = http.MultipartRequest('POST', Uri.parse('$_base/extract'))
+      ..headers.addAll(await _authHeaders());
 
     for (final path in imagePaths) {
       final file = File(path);
@@ -58,35 +61,34 @@ class EngineClient {
       request.files.add(await http.MultipartFile.fromPath('files', path));
     }
 
-    return _send(request, '/v1/extract');
+    return _send(request, '/engine/extract');
   }
 
   /// Same model path with caller-supplied OCR text — no photo, no OCR cost.
   /// Useful for reproducing a result without re-shooting the receipt.
   Future<Map<String, dynamic>> extractText(String text) async {
-    final request = http.Request('POST', Uri.parse('$_base/v1/extract-text'))
-      ..headers.addAll({..._authHeaders, 'Content-Type': 'application/json'})
+    final request = http.Request('POST', Uri.parse('$_base/extract-text'))
+      ..headers.addAll({
+        ...await _authHeaders(),
+        'Content-Type': 'application/json',
+      })
       ..body = jsonEncode({'text': text});
-    return _send(request, '/v1/extract-text');
+    return _send(request, '/engine/extract-text');
   }
 
   /// Whether the engine can actually serve a receipt right now.
   ///
-  /// Deliberately hits `/ready`, not `/health`: the process answers `/health`
-  /// while the model is still loading into VRAM, which on a cold start takes
-  /// tens of seconds. Checking liveness would report "fine" and then fail the
-  /// user's first scan.
+  /// The backend asks the engine's `/ready`, not `/health`: the process
+  /// answers `/health` while the model is still loading into VRAM, which on
+  /// a cold start takes tens of seconds. It never errors — `ok: false` with a
+  /// `reason` is the answer when the GPU box is off or unconfigured.
   Future<bool> ready() async {
     try {
       final response = await _client
-          // _authHeaders, not a bare GET. This call used to send no headers at
-          // all, so it never carried `ngrok-skip-browser-warning` — and an
-          // HTML interstitial where JSON was expected made a healthy engine
-          // report itself offline.
-          .get(Uri.parse('$_base/ready'), headers: _authHeaders)
-          // 8s was too tight for a tunnelled call from a phone on mobile
-          // data; a slow answer is not the same as no answer.
-          .timeout(const Duration(seconds: 20));
+          .get(Uri.parse('$_base/ready'), headers: await _authHeaders())
+          // The backend waits up to 20 s on the tunnel; give it that plus
+          // the hop from the phone.
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
         debugPrint('engine /ready: HTTP ${response.statusCode} '
             '${response.body.substring(0, response.body.length.clamp(0, 120))}');
@@ -126,9 +128,10 @@ class EngineClient {
     try {
       payload = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
-      // Not JSON. In practice this is the tunnel answering instead of the
-      // engine — ngrok serves an HTML page when no agent is connected
-      // (ERR_NGROK_3200) — so it means offline, not malformed.
+      // Not JSON. The backend forwards the engine's body verbatim, so this
+      // is the tunnel answering instead of the engine — ngrok serves an HTML
+      // page when no agent is connected (ERR_NGROK_3200) — and means
+      // offline, not malformed.
       throw EngineUnreachableException(
         'The engine returned a non-JSON response (${response.statusCode}).',
         statusCode: response.statusCode,
@@ -136,6 +139,15 @@ class EngineClient {
       );
     }
 
+    if (response.statusCode == 502 || response.statusCode == 503) {
+      // The backend's own verdicts: unreachable, or not configured.
+      final detail = payload is Map ? payload['detail'] : null;
+      throw EngineUnreachableException(
+        detail is String ? detail : 'The extraction engine is unavailable.',
+        statusCode: response.statusCode,
+        endpoint: endpoint,
+      );
+    }
     if (response.statusCode >= 400) {
       final detail = payload is Map ? payload['detail'] : null;
       throw ApiException(

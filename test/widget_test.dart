@@ -27,16 +27,15 @@ void main() {
     // With no --dart-define the app must run entirely on MockRepository, so
     // the UI stays demonstrable with no backend, no network and no GPU.
     // (Under `flutter test` no defines are set, so this is the real value.)
-    expect(AppConfig.useRealBackend,
-        AppConfig.apiBaseUrl.isNotEmpty && AppConfig.engineBaseUrl.isNotEmpty);
+    expect(AppConfig.useRealBackend, AppConfig.apiBaseUrl.isNotEmpty);
   });
 
-  test('describe() never leaks the engine key', () {
-    // It is printed at startup for support; the key itself must not appear.
-    final described = AppConfig.describe();
-    expect(described, contains('engineKey='));
-    if (AppConfig.engineApiKey.isNotEmpty) {
-      expect(described, isNot(contains(AppConfig.engineApiKey)));
-    }
+  test('the build carries no engine secret', () {
+    // The engine key used to be a --dart-define compiled into the APK. It
+    // now lives only in server/.env; the app reaches the engine through the
+    // backend. If a define with that name ever comes back, this fails.
+    const leaked = String.fromEnvironment('ENGINE_API_KEY', defaultValue: '');
+    expect(leaked, isEmpty);
+    expect(AppConfig.describe(), isNot(contains('engineKey=')));
   });
 }

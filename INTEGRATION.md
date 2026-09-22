@@ -20,11 +20,12 @@ upload for no benefit.
 ```bash
 adb reverse tcp:8080 tcp:8080          # see below — prefer this to a LAN IP
 
-flutter run \
-  --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
-  --dart-define=ENGINE_BASE_URL=https://<current-ngrok-host> \
-  --dart-define=ENGINE_API_KEY=<the engine key>
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080
 ```
+
+That is the only define. The engine's URL and key live in `server/.env`
+(`ENGINE_URL`, `ENGINE_API_KEY`); the app reaches the engine through the
+backend. See "On the engine key" below for why.
 
 **Use `adb reverse` and `127.0.0.1`, not the machine's LAN IP.** Two failures
 cost an afternoon between them:
@@ -39,8 +40,8 @@ cost an afternoon between them:
   `Failed host lookup: 'localhost'` while the USB tunnel underneath is
   perfectly healthy. A literal `127.0.0.1` needs no DNS and always works.
 
-Note `adb reverse` carries the BACKEND only. The engine is a public tunnel URL
-and needs real internet on the phone.
+`adb reverse` carries everything: the phone only talks to the backend, and
+the backend reaches the engine tunnel over the Mac's own internet.
 
 `API_BASE_URL` must be an address the **phone** can reach. `localhost` is the
 phone itself, so on a physical device use your machine's LAN IP and start the
@@ -50,23 +51,28 @@ backend with `--host 0.0.0.0`:
 cd server && uv run uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
 
-Omit all three defines and you get mocks. Define only `API_BASE_URL` and the
-app still uses mocks — scanning needs the engine, so `useRealBackend`
-requires both.
+Omit the define and you get mocks. With it, everything is real; if
+`ENGINE_URL` is empty on the backend, scanning alone reports itself
+unavailable (`/api/v1/engine/ready` → `ok: false`) and the rest works.
 
 ### On the engine key
 
-Anything compiled into a mobile binary is extractable. The key stops a
-stranger who finds the tunnel URL from burning GPU time; it does not protect
-against someone holding the APK. If the engine is ever exposed beyond a demo,
-put it behind the backend instead of calling it from the client.
+Anything compiled into a mobile binary is extractable, and the engine key
+used to be. Since 22 Sep 2026 the app never holds it: `EngineClient` calls
+`/api/v1/engine/*` on the backend with the same Firebase bearer token as
+every other request, and the backend adds the key when it forwards to the
+GPU box. Responses come back verbatim (the backend forwards, it does not
+interpret), plus two of its own: **503** when `ENGINE_URL` is unset, **502**
+when the tunnel does not answer — both surface as `EngineUnreachableException`
+so the capture screen's offline messaging is unchanged. Extracts are rate
+limited to 10/min per account.
 
 ## What each screen calls
 
 | Flow | Calls |
 |---|---|
 | Sign in | `GET /api/v1/me` — upserts the user; the first authenticated call after Google sign-in *is* registration |
-| Scan | engine `POST /v1/extract` → user confirms → backend `POST /api/v1/receipts/categorize` |
+| Scan | `POST /api/v1/engine/extract` (backend → engine) → user confirms → `POST /api/v1/receipts/categorize` |
 | Review & confirm | `PATCH /receipts/{id}/items/{iid}` per user-set item → `POST /receipts/{id}/confirm` |
 | History | `GET /api/v1/expenses` |
 | Analytics | `GET /api/v1/analytics/{by-category,by-subcategory,trend,summary}` |

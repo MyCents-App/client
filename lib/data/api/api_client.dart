@@ -26,6 +26,10 @@ class ApiClient {
   /// automatically when it is close to expiry, so this is fetched per request
   /// rather than cached — caching it is how you get sporadic 401s an hour
   /// into a session.
+  /// Public so [EngineClient] can sign its requests the same way: the engine
+  /// is reached through the backend and needs the same bearer token.
+  Future<String> token() => _token();
+
   Future<String> _token() async {
     final user = _auth.currentUser;
     if (user == null) {

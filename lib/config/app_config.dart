@@ -1,13 +1,8 @@
 /// Runtime endpoints, supplied at build time.
 ///
-/// Everything here comes from `--dart-define`, never a checked-in constant:
-/// the engine URL is an ngrok domain that changes, and the engine key is a
-/// shared secret that must not sit in the repository.
+/// One define, never a checked-in constant:
 ///
-///     flutter run \
-///       --dart-define=API_BASE_URL=http://192.168.1.20:8080 \
-///       --dart-define=ENGINE_BASE_URL=https://mycents-engine.ngrok.app \
-///       --dart-define=ENGINE_API_KEY=xxxxx
+///     flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080
 ///
 /// With no defines the app falls back to [MockRepository], so a teammate can
 /// still run the UI with no backend at all.
@@ -18,36 +13,27 @@ class AppConfig {
   static const String apiBaseUrl =
       String.fromEnvironment('API_BASE_URL', defaultValue: '');
 
-  /// The extraction engine (OCR + model), typically behind an ngrok tunnel.
-  static const String engineBaseUrl =
-      String.fromEnvironment('ENGINE_BASE_URL', defaultValue: '');
+  // There is deliberately no ENGINE_BASE_URL or ENGINE_API_KEY here any
+  // more. The app reaches the extraction engine through the backend
+  // (`/api/v1/engine/*`), signed with the same Firebase token as everything
+  // else. The engine's own key lives in server/.env and never ships in an
+  // APK, where anyone could unzip it out and use the GPU box for free.
 
-  /// Shared secret sent to the engine as `X-API-Key`.
-  ///
-  /// NOTE: anything compiled into a mobile binary is extractable — this is a
-  /// deployment convenience, not a security boundary. It keeps a stranger who
-  /// stumbles on the tunnel URL from burning GPU time; it does not protect
-  /// against someone who has the APK. If the engine is ever exposed beyond a
-  /// demo, put it behind the backend instead of calling it from the client.
-  static const String engineApiKey =
-      String.fromEnvironment('ENGINE_API_KEY', defaultValue: '');
-
-  /// Surya is slow (~3.5s/page on GPU, ~20s on CPU) and generation follows,
-  /// so the engine call needs a far longer budget than a normal API call.
   static const Duration engineTimeout = Duration(seconds: 180);
   static const Duration apiTimeout = Duration(seconds: 30);
 
-  /// True when the backend is configured. The engine is NOT required: the
-  /// backend alone covers sign-in, history, analytics, splits and manual
-  /// entry, so the integration can be tested before the GPU host is up.
-  /// Scanning fails with a clear message until [hasEngine] is also true.
+  /// True when the backend is configured. Whether the engine is up is the
+  /// backend's business now: `/api/v1/engine/ready` answers `ok: false`
+  /// with a reason when the GPU box is off or unconfigured, and the capture
+  /// screen shows that. Everything except scanning works regardless.
   static bool get useRealBackend => apiBaseUrl.isNotEmpty;
 
-  /// The backend alone is enough for everything except scanning.
   static bool get hasApi => apiBaseUrl.isNotEmpty;
-  static bool get hasEngine => engineBaseUrl.isNotEmpty;
 
-  static String describe() => 'api=${apiBaseUrl.isEmpty ? "(mock)" : apiBaseUrl} '
-      'engine=${engineBaseUrl.isEmpty ? "(mock)" : engineBaseUrl} '
-      'engineKey=${engineApiKey.isEmpty ? "(none)" : "set"}';
+  /// Scanning is possible whenever the backend is — the engine sits behind
+  /// it. Kept as a name so the capture flow reads the same as before.
+  static bool get hasEngine => hasApi;
+
+  static String describe() =>
+      'api=${apiBaseUrl.isEmpty ? "(mock)" : apiBaseUrl} (engine via backend)';
 }

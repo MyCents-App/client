@@ -18,16 +18,17 @@ import 'mappers.dart';
 
 /// [MyCentsRepository] against the real services.
 ///
-/// Two of them, deliberately:
-///   * the **engine** (GPU host, over a tunnel) does OCR + extraction;
-///   * the **backend** (FastAPI + Postgres) does categorization and storage.
+/// One host — the backend (FastAPI + Postgres) — for everything. The
+/// extraction engine (GPU host, over a tunnel) does OCR + extraction, but
+/// the app reaches it through `/api/v1/engine/*` on the backend, which holds
+/// the engine's key; see [EngineClient].
 ///
-/// The scan flow crosses both — `extractReceipt` hits the engine,
-/// `categorizeReceipt` hits the backend with what the user confirmed.
+/// The scan flow: `extractReceipt` goes to the engine via the backend,
+/// `categorizeReceipt` to the backend with what the user confirmed.
 class RestApiRepository implements MyCentsRepository {
   RestApiRepository({ApiClient? api, EngineClient? engine})
       : _api = api ?? ApiClient(),
-        _engine = engine ?? EngineClient();
+        _engine = engine ?? EngineClient(token: (api ?? ApiClient()).token);
 
   final ApiClient _api;
   final EngineClient _engine;
@@ -181,15 +182,9 @@ class RestApiRepository implements MyCentsRepository {
     if (paths.isEmpty) {
       throw ApiException('No photo was captured for this receipt.');
     }
-    // The backend works on its own; scanning is the one flow that needs the
-    // GPU host. Say so plainly instead of failing with a socket error.
-    if (!AppConfig.hasEngine) {
-      throw ApiException(
-        'Receipt scanning needs the extraction engine, which is not '
-        'configured in this build. Add --dart-define=ENGINE_BASE_URL=... '
-        '(everything else works without it).',
-      );
-    }
+    // Whether the engine is reachable is decided server-side now: the
+    // backend answers 503 (not configured) or 502 (unreachable), and
+    // EngineClient turns both into EngineUnreachableException.
 
     final result = await _engine.extract(paths);
 
