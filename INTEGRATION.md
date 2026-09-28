@@ -280,6 +280,14 @@ printed" / "English"), a `shared_preferences` choice like the theme; the
 default is English unless the phone's locale is Thai. History search matches
 both languages.
 
+**Where an English name comes from**, best first: the backend's product
+catalog (a retailer wrote it, or a user corrected it) → Azure on the server
+→ ML Kit on the phone → nothing, and the Thai is shown. The app sends
+`nameEnEdited: true` when the user actually types in the English field, and
+only then does the backend promote that name into the shared catalog —
+a machine translation nobody looked at must not become the name every other
+account sees (migration 0014).
+
 ML Kit is Android/iOS only, so `translationServiceProvider` swaps in a no-op
 translator on web; the mock build compiles everywhere. iOS deployment target
 went 13.0 → 15.5 for the plugin. Tests use a fake `Translator`; the widget
