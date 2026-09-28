@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/receipt.dart';
 import '../../data/api/api_exception.dart';
+import '../../providers/capture_session_provider.dart';
 import '../../providers/repository_providers.dart';
 
 enum ProcessingStage { extracting, categorizing }
@@ -48,6 +49,10 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
   /// close button as the only escape and nothing on screen to say why.
   String? _error;
 
+  /// The photo was read and is not a receipt. Retrying the same photo would
+  /// fail identically, so the screen offers a new photo instead.
+  bool _notAReceipt = false;
+
   List<String> get _stages =>
       widget.stage == ProcessingStage.extracting ? _extractingStages : _categorizingStages;
 
@@ -79,6 +84,14 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
         if (!mounted || _cancelled) return;
         context.pushReplacement('/review/${receipt.id}');
       }
+    } on NotAReceiptException catch (e) {
+      debugPrint('rejected as not a receipt: $e');
+      if (!mounted || _cancelled) return;
+      setState(() {
+        _error = e.userMessage;
+        _notAReceipt = true;
+        _stageTimer?.cancel();
+      });
     } on ApiException catch (e) {
       debugPrint('extraction failed: $e');
       if (!mounted || _cancelled) return;
@@ -94,6 +107,15 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
         _stageTimer?.cancel();
       });
     }
+  }
+
+  /// Back to the camera for a different photo. The captured paths are
+  /// dropped on the way: keeping them would re-submit the same rejected
+  /// image the moment the user pressed go.
+  void _retake() {
+    _cancelled = true;
+    ref.read(captureSessionProvider.notifier).state = null;
+    context.go('/capture');
   }
 
   void _retry() {
@@ -116,8 +138,25 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_rounded, color: Colors.white, size: 56),
+          Icon(
+            _notAReceipt
+                ? Icons.receipt_long_outlined
+                : Icons.cloud_off_rounded,
+            color: Colors.white,
+            size: 56,
+          ),
           const SizedBox(height: 20),
+          if (_notAReceipt) ...[
+            const Text(
+              "That doesn't look like a receipt",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+          ],
           Text(
             _error!,
             textAlign: TextAlign.center,
@@ -125,19 +164,33 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
                 color: Colors.white, fontSize: 15, height: 1.4),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Your photos are still here — nothing was lost.',
+          Text(
+            _notAReceipt
+                // Never "nothing was lost" here: this photo IS being
+                // discarded, and saying otherwise would be a lie the user
+                // discovers at the camera.
+                ? 'Nothing was saved. Take a photo of the printed receipt, '
+                    'with the whole slip in frame.'
+                : 'Your photos are still here — nothing was lost.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 12.5),
+            style: const TextStyle(color: Colors.white70, fontSize: 12.5),
           ),
           const SizedBox(height: 28),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _retry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Try again'),
-            ),
+            // Retrying a photo the engine already read and refused would
+            // fail the same way, so the only useful action is a new one.
+            child: _notAReceipt
+                ? ElevatedButton.icon(
+                    onPressed: _retake,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Take another photo'),
+                  )
+                : ElevatedButton.icon(
+                    onPressed: _retry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try again'),
+                  ),
           ),
           const SizedBox(height: 10),
           TextButton(

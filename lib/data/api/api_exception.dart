@@ -40,6 +40,23 @@ class ApiException implements Exception {
       'ApiException(${statusCode ?? "-"}${endpoint == null ? "" : " $endpoint"}): $message';
 }
 
+/// The photo reached the engine, was read, and is not a receipt.
+///
+/// A separate class because the UI response is different in kind: there is
+/// nothing to retry — the same photo will be rejected again — so the screen
+/// must ask for a NEW photo rather than offering "Try again".
+///
+/// The engine decides this from the OCR text before it calls the model,
+/// because the model cannot be trusted to refuse: given a menu with no
+/// prices on it, it invented an amount for every dish and returned a
+/// confident total. A user would have banked an expense they never made.
+class NotAReceiptException extends ApiException {
+  NotAReceiptException(super.message, {super.endpoint}) : super(statusCode: 422);
+
+  @override
+  String get userMessage => message;
+}
+
 /// The device could not reach the service at all.
 class NetworkException extends ApiException {
   NetworkException(super.message, {super.endpoint});

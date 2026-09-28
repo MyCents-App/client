@@ -139,9 +139,20 @@ class EngineClient {
       );
     }
 
+    // The engine refused the photo before reading it: not a receipt. A
+    // structured `detail` rather than a header, because the backend proxies
+    // the body and status but not headers.
+    final detail = payload is Map ? payload['detail'] : null;
+    if (detail is Map && detail['reason'] == 'not_a_receipt') {
+      throw NotAReceiptException(
+        detail['message'] as String? ??
+            'That photo does not look like a receipt.',
+        endpoint: endpoint,
+      );
+    }
+
     if (response.statusCode == 502 || response.statusCode == 503) {
       // The backend's own verdicts: unreachable, or not configured.
-      final detail = payload is Map ? payload['detail'] : null;
       throw EngineUnreachableException(
         detail is String ? detail : 'The extraction engine is unavailable.',
         statusCode: response.statusCode,
@@ -149,7 +160,6 @@ class EngineClient {
       );
     }
     if (response.statusCode >= 400) {
-      final detail = payload is Map ? payload['detail'] : null;
       throw ApiException(
         detail is String ? detail : 'Extraction failed (${response.statusCode}).',
         statusCode: response.statusCode,
