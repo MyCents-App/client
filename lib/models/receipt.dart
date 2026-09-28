@@ -50,6 +50,8 @@ class DraftItem {
     required this.id,
     required this.name,
     this.nameEn,
+    this.category,
+    this.subcategory,
     this.quantity = 1,
     required this.price,
   });
@@ -62,6 +64,21 @@ class DraftItem {
   /// where the catalog's own English overrides it when the item is known.
   /// Null until translated, or when [name] has no Thai in it.
   String? nameEn;
+
+  /// What the extraction model thought this item is, written while it read
+  /// the receipt. Forwarded to the backend, which uses it only for items its
+  /// own catalog/brand/keyword lookups leave unresolved. Null means the
+  /// model declined, which routes to user review.
+  ///
+  /// Never shown on the extraction screen: the user is checking names and
+  /// prices there, and a category they cannot see is not one they confirmed.
+  /// They pick categories on the review screen, after the backend has had
+  /// its say.
+  String? category;
+
+  /// Always null from the engine today — its subcategories are not accurate
+  /// enough yet, and the backend's own classifier only runs on nulls.
+  String? subcategory;
   int quantity;
   double price;
 }

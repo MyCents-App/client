@@ -196,6 +196,10 @@ class RestApiRepository implements MyCentsRepository {
               // addressable within this screen, so a positional id suffices.
               id: 'draft-${index++}',
               name: e['name'] as String? ?? '',
+              // The joint model writes a category while reading the receipt;
+              // it costs no extra call and the backend uses it as stage 5.
+              category: e['category'] as String?,
+              subcategory: e['subcategory'] as String?,
               // The engine emits LINE TOTALS, not unit prices
               // (engine/task.md rule 5): a "2 x Coke 50.00" line is one item
               // at 50.00. Quantity is therefore always 1 here.
@@ -247,6 +251,8 @@ class RestApiRepository implements MyCentsRepository {
           {
             'name': i.name,
             if (i.nameEn != null) 'nameEn': i.nameEn,
+            if (i.category != null) 'category': i.category,
+            if (i.subcategory != null) 'subcategory': i.subcategory,
             'price': i.price,
           },
       ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mycents/data/api/mappers.dart';
 import 'package:mycents/data/translation_service.dart';
+import 'package:mycents/models/receipt.dart';
 import 'package:mycents/providers/translation_providers.dart';
 import 'package:mycents/widgets/item_name_text.dart';
 
@@ -104,6 +105,8 @@ void main() {
     });
   });
 
+  _draftCategoryTests();
+
   group('ItemNameText', () {
     // A fresh key per pump: a ProviderScope at the same tree position
     // keeps its container, and overrides are fixed at creation.
@@ -163,4 +166,22 @@ class _FixedLanguage extends DisplayLanguageNotifier {
   _FixedLanguage(DisplayLanguage value) {
     state = value;
   }
+}
+
+// --- the joint model's category rides along in the draft --------------------
+
+void _draftCategoryTests() {
+  group('DraftItem.category', () {
+    test('defaults to null so an older engine changes nothing', () {
+      final item = DraftItem(id: 'd0', name: 'ไข่ไก่', price: 10);
+      expect(item.category, isNull);
+      expect(item.subcategory, isNull);
+    });
+
+    test('carries what the engine wrote', () {
+      final item = DraftItem(
+          id: 'd1', name: 'ชีสโรลไส้กรอก', price: 26, category: 'Food & Dining');
+      expect(item.category, 'Food & Dining');
+    });
+  });
 }

@@ -116,7 +116,15 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
     if (saved == true) {
       setState(() {
         final name = nameController.text.trim();
-        if (name.isNotEmpty) item.name = name;
+        if (name.isNotEmpty && name != item.name) {
+          item.name = name;
+          // The model's category was for the text it read. Once the user
+          // rewrites the name, that label is about a different item, so drop
+          // it rather than forward a guess about something else — the
+          // backend's lookups get a cleaner name to work with anyway.
+          item.category = null;
+          item.subcategory = null;
+        }
         final nameEn = nameEnController.text.trim();
         item.nameEn = nameEn.isEmpty ? null : nameEn;
         item.quantity = int.tryParse(qtyController.text) ?? item.quantity;
