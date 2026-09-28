@@ -79,6 +79,14 @@ class DraftItem {
   /// Always null from the engine today — its subcategories are not accurate
   /// enough yet, and the backend's own classifier only runs on nulls.
   String? subcategory;
+
+  /// True once the user has typed or corrected [nameEn] themselves.
+  ///
+  /// The backend promotes an English name into the shared product catalog
+  /// only when this is set: a machine translation nobody looked at must not
+  /// become the name every other account sees. A real Makro receipt cached
+  /// "Lamb Jasmine Rice" for everyone before this existed.
+  bool nameEnEdited = false;
   int quantity;
   double price;
 }

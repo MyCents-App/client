@@ -251,6 +251,7 @@ class RestApiRepository implements MyCentsRepository {
           {
             'name': i.name,
             if (i.nameEn != null) 'nameEn': i.nameEn,
+            if (i.nameEnEdited) 'nameEnEdited': true,
             if (i.category != null) 'category': i.category,
             if (i.subcategory != null) 'subcategory': i.subcategory,
             'price': i.price,

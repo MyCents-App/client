@@ -126,7 +126,13 @@ class _ExtractionReviewScreenState extends ConsumerState<ExtractionReviewScreen>
           item.subcategory = null;
         }
         final nameEn = nameEnController.text.trim();
-        item.nameEn = nameEn.isEmpty ? null : nameEn;
+        final typed = nameEn.isEmpty ? null : nameEn;
+        if (typed != item.nameEn) {
+          // Theirs now, not the machine's — which is what lets it reach the
+          // shared catalog.
+          item.nameEn = typed;
+          item.nameEnEdited = typed != null;
+        }
         item.quantity = int.tryParse(qtyController.text) ?? item.quantity;
         item.price = double.tryParse(priceController.text) ?? item.price;
       });
