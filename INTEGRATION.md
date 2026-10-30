@@ -7,13 +7,17 @@ defined at build time, so a teammate can always demo the UI as-is.
 ## The three pieces
 
 ```
-  Flutter app ─┬─ photos ──> engine   (GPU host, over ngrok)  OCR + extraction
-               └─ everything else ──> backend (FastAPI + Supabase Postgres)
+  Flutter app ──> backend (FastAPI + Supabase Postgres) ─┬─> engine (GPU host, over ngrok)
+                                                          └─> backup: DeepSeek via OpenRouter,
+                                                              only when the GPU engine is down
 ```
 
-The app talks to the engine **directly** rather than through the backend:
-routing multi-megabyte photos through the backend first would double the
-upload for no benefit.
+The app talks **only to the backend**. Since 22 Sep 2026 photos go through
+it to the engine, so the engine key never ships in the APK (see "On the
+engine key"). The cost — the photo crossing the network twice — is a few MB
+against a 3-6 s extraction. When the GPU box is off, the backend serves the
+same request from a hosted vision model in the same contract; see "Backup
+engine" below.
 
 ## Run it
 
@@ -43,13 +47,16 @@ cost an afternoon between them:
 `adb reverse` carries everything: the phone only talks to the backend, and
 the backend reaches the engine tunnel over the Mac's own internet.
 
-`API_BASE_URL` must be an address the **phone** can reach. `localhost` is the
-phone itself, so on a physical device use your machine's LAN IP and start the
-backend with `--host 0.0.0.0`:
+`API_BASE_URL` must be an address the **phone** can reach — with
+`adb reverse`, that is `127.0.0.1` on the reversed port. Start the backend
+with `--host 0.0.0.0 --reload`:
 
 ```bash
-cd server && uv run uvicorn app.main:app --host 0.0.0.0 --port 8080
+cd server && uv run uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
 ```
+
+If 8080 is taken, any port works as long as the uvicorn port, the
+`adb reverse` pair and `API_BASE_URL` all agree (23 Oct ran on 8081).
 
 Omit the define and you get mocks. With it, everything is real; if
 `ENGINE_URL` is empty on the backend, scanning alone reports itself
@@ -105,6 +112,44 @@ only place it becomes a double.
 **Page order is load-bearing.** The engine concatenates per-page OCR text in
 the order received, so an item split across a page tear rejoins. Never
 reorder `imagePaths`.
+
+## Backup engine (23 Oct 2026)
+
+With the GPU box off, `/api/v1/engine/*` is served by DeepSeek V4.1 Flash
+through OpenRouter (`server/app/services/vision_backup.py`) — **same response
+shape, same status codes**, so nothing here changed. `/engine/ready` answers
+`ok: true` with `backup: true`, so the capture screen offers scanning. Two
+differences worth knowing:
+
+- Items arrive with a **subcategory** as well as a category, validated
+  against the app's lists. `DraftItem.subcategory` already carried it.
+- ~~A **HEIC** photo is refused (415).~~ Since 23 Oct the server converts
+  HEIC/AVIF to JPEG (pillow-heif) before a hosted model sees it.
+
+`engine.provider == "openrouter"` in the extract response says which engine
+read the receipt. Full account, costs and limits in the root HANDOVER §3k.
+
+## Category suggestions on the review screen (23 Oct 2026)
+
+Each item from `/receipts/categorize` carries `categoryAlternatives`: up to
+two `{category, subcategory}` the backend ranks next after the item's own
+category. `Mappers.suggestions()` turns them into `ExpenseItem.suggestions`
+— the item's own category **first**, then the alternatives — and only when
+there is at least one real alternative. The review screen renders them as
+chips (`_suggestionChips`): the current category filled, the rest dimmed.
+
+- Often empty, by design: the backend offers a runner-up only at ≥ 25% of
+  its classifier score **and** only among Food & Dining, Groceries,
+  Shopping and Health & Wellness. Restaurant receipts rarely get any.
+- **Why the first entry is kept, not read off `category`:** tapping it sets
+  `isCorrected = false`. Going back to the pipeline's answer is not a
+  correction, and must not be PATCHed — a PATCH feeds the shared catalog.
+  Tapping any other chip sets `isCorrected = true`.
+- No percentages: the backend sends none. Its scores are a margin, not a
+  probability.
+- Items awaiting review get no suggestions — the full picker only.
+- An unknown category label is skipped; an off-list subcategory becomes
+  "Other". `test/review_suggestions_test.dart` drives the real screen.
 
 ## Guidance on screen
 
@@ -190,8 +235,7 @@ fix that was meant to clear it. That cost a round of "it's still wrong".
 
 ## Not wired yet
 
-- **FCM push.** Notifications are stored and readable; nothing pushes to the
-  device. Needs `firebase_messaging` plus a device-token column.
+- ~~**FCM push.**~~ Built 23 Oct 2026 — see "Push notifications" below.
 - **RAG insight.** No server endpoint (it needs an LLM key and a decision
   about the "no API in production" rule). `getInsight` returns a true
   statement derived from the user's real category totals rather than a
@@ -207,10 +251,12 @@ fix that was meant to clear it. That cost a round of "it's still wrong".
 | | |
 |---|---|
 | Share an item | `POST /splits`. `receiptId` is optional — a manual expense has no receipt. |
-| Part of an item | Send `shareAmount`. **Omit it** to let the server divide evenly (`_even_share`) — do not compute that in Dart or the rounding rule forks. |
+| Part of an item | Send `shareAmount`. Omitting it divides evenly **among the people the share is sent to — never the payer**. So when the payer keeps a part, send the amount: `evenShare()` in `models/bill_split.dart` reproduces the server's half-up rounding. Manual entry always sends one; the review screen sends one when "Me" is ticked (both fixed 23 Oct — one friend used to be asked for the whole bill). |
 | Share with a non-user | Omit `assigneeEmail` entirely. The server stores it with a null assignee, already `discarded`. |
 | Change an amount | `PATCH .../amount`. Returns the row to `pending` and re-notifies. **Never** re-POST — unique is per *split*, not per item, so that creates a second assignment and double-counts. |
 | Write a share off | `PATCH .../discard`, owner only, from `rejectedOnce` or `rejectedTwice`. |
+| Reassign | `PATCH .../reassign` with `assigneeEmail` (an EMAIL — sending the member id made every reassign fail until 23 Oct) and optional `shareAmount`, applied in the same step so the new person is notified once. The sheet lists every friend, not just the split's members. |
+| Several items to one person | ONE notification naming them all; the detail screen lists every item in that split that is yours, each with Accept/Reject, plus "Accept all". |
 | Read one assignment | `GET /assignments/{id}` — **not** `/splits/shared-with-me`, which only lists rows where the caller is the assignee and is therefore empty for the assigner. |
 | Existing split for a receipt | `GET /receipts/{id}/split`. `BillSplitScreen` calls this on open; without it the screen shows "Not assigned" for an already-split receipt. |
 
@@ -314,11 +360,49 @@ tree never touches ML Kit directly.
   lands inside one week and none of the next, so both the pace and the
   week-on-week comparison would report a spike that says nothing about how
   someone actually spends.
+- **Budget per period** — `DateRange.budgetFor(monthly)`, the one rule both
+  the health score and the insight card use: a calendar month is the monthly
+  figure, a calendar year is ×12, a week has **no budget** (its row is left
+  out of the health score, which is then the trend alone). Until 23 Oct the
+  health score compared every period against one month's budget.
+- **Home and History** are lazy lists (`widgets/grouped_expense_list.dart`):
+  they used to build every row up front and stuttered on scroll. Demo in
+  `--profile`; debug builds are janky regardless.
+
+## Push notifications (23 Oct 2026)
+
+`data/push_service.dart`. On every sign-in the app asks for notification
+permission (Android 13+), registers its FCM token (`PUT /me/device-token`)
+and re-registers on token refresh; sign-out unregisters BEFORE the Firebase
+sign-out, because the call is authenticated. The server sends a visible
+notification on channel `mycents_default` (created in `MainActivity.kt`), so
+the tray shows it with the app closed. In the foreground Android draws
+nothing: `app.dart` shows a SnackBar with "View" and bumps
+`dataRevisionProvider` so the bell updates. A tap opens the assignment, or
+`/notifications`; a tap that cold-starts the app waits for the session to
+be restored, then opens on top of home.
+
+Pixel quirks seen while testing: Do Not Disturb suppresses the heads-up, and
+Android's notification organizer may file a generic-looking push under
+"Recommendations" at low importance.
+
+## Your own Gemini key (23 Oct 2026)
+
+Account settings → "Your own Gemini key". Stored only on the phone
+(`data/gemini_key_store.dart`, flutter_secure_storage), checked through
+`/engine/ready` before it is kept (no quota spent), and cleared on sign-out.
+`EngineClient` sends it on every engine call as `X-Gemini-Key`, plus
+`X-Gemini-Primary: 1` when "Use Gemini as my main scanner" is on. Order:
+primary → Gemini, GPU engine, DeepSeek; otherwise GPU engine, Gemini,
+DeepSeek. Over its quota Gemini answers 503 and the next one serves, so a key
+only ever adds capacity. The screen warns that Google may train on and
+human-review free-tier input. Full account in the root HANDOVER §3l.
 
 ## Verified so far
 
-`flutter analyze` clean, 37 tests pass — including four that drive the expense
-editor end to end through a real router with `MockRepository`. Those close the
+`flutter analyze` clean, **59 tests pass** (23 Oct 2026) — including the
+expense editor driven end to end through a real router with
+`MockRepository`, and the review screen's suggestion chips. Those close the
 gap this file used to flag: every editor bug had been a field the user changes
 on screen that never reaches the repository, which nothing below the widget
 layer can catch.
@@ -332,9 +416,9 @@ discarding.
 **Still not exercised:** the full two-round exchange (reject → insist → reject
 → `rejectedTwice`), `reassign`, and a long receipt captured as two photos.
 
-**The app's 13 tests drive no screens.** They cover mappers and config only.
-Every UI bug this session — a controller disposed during a sheet's exit
-animation, a `?? true` that locked every unshared row — passed `flutter
-analyze` and the full suite. A widget test that opens the assign sheet, types
-an amount and taps Done is the highest-value gap; `MockRepository` needs no
-network, so it is cheap.
+**The bill-split sheet is still not driven by any test.** Its bugs on 3 Sep
+— a controller disposed during a sheet's exit animation, a `?? true` that
+locked every unshared row — passed `flutter analyze` and the full suite. A
+widget test that opens the assign sheet, types an amount and taps Done is
+the highest-value remaining gap; `MockRepository` needs no network, so it is
+cheap.

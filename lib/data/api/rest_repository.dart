@@ -10,6 +10,7 @@ import '../../models/health_score.dart';
 import '../../models/rag_insight.dart';
 import '../../models/receipt.dart';
 import '../insight_builder.dart';
+import '../gemini_key_store.dart';
 import '../repository.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
@@ -26,9 +27,16 @@ import 'mappers.dart';
 /// The scan flow: `extractReceipt` goes to the engine via the backend,
 /// `categorizeReceipt` to the backend with what the user confirmed.
 class RestApiRepository implements MyCentsRepository {
-  RestApiRepository({ApiClient? api, EngineClient? engine})
-      : _api = api ?? ApiClient(),
-        _engine = engine ?? EngineClient(token: (api ?? ApiClient()).token);
+  RestApiRepository({
+    ApiClient? api,
+    EngineClient? engine,
+    GeminiKeyStore? geminiKey,
+  })  : _api = api ?? ApiClient(),
+        _engine = engine ??
+            EngineClient(
+              token: (api ?? ApiClient()).token,
+              geminiKey: geminiKey,
+            );
 
   final ApiClient _api;
   final EngineClient _engine;
@@ -81,6 +89,14 @@ class RestApiRepository implements MyCentsRepository {
     }) as Map<String, dynamic>;
     return _currentUser = Mappers.user(json);
   }
+
+  @override
+  Future<void> registerDeviceToken(String token) =>
+      _api.put('/api/v1/me/device-token', body: {'token': token});
+
+  @override
+  Future<void> unregisterDeviceToken(String token) =>
+      _api.delete('/api/v1/me/device-token', body: {'token': token});
 
   // --- expenses & receipts ------------------------------------------------
 
@@ -160,6 +176,9 @@ class RestApiRepository implements MyCentsRepository {
     if (!AppConfig.hasEngine) return false;
     return _engine.ready();
   }
+
+  @override
+  Future<String?> checkGeminiKey(String key) => _engine.checkGeminiKey(key);
 
   @override
   Future<void> deleteExpenseItem(String id) =>
@@ -394,11 +413,13 @@ class RestApiRepository implements MyCentsRepository {
 
     final spent = Mappers.money(summary['total']);
     final previous = Mappers.money(summary['previousTotal']);
-    final budget = _currentUser?.monthlyBudget ?? 0;
+    final monthly = _currentUser?.monthlyBudget ?? 0;
+    // A month's budget for a month, twelve for a year, none for a week.
+    final budget = range.budgetFor(monthly);
     final metrics = <HealthScoreMetric>[];
 
-    double budgetScore;
-    if (budget > 0) {
+    double? budgetScore;
+    if (budget != null) {
       final used = spent / budget;
       // Full marks at or under budget, falling to zero at double it.
       budgetScore = ((1.0 - (used - 1.0).clamp(0.0, 1.0)) * 100).clamp(0, 100);
@@ -409,6 +430,9 @@ class RestApiRepository implements MyCentsRepository {
         detail: '฿${spent.toStringAsFixed(0)} of '
             '฿${budget.toStringAsFixed(0)} (${(used * 100).round()}%)',
       ));
+    } else if (monthly > 0) {
+      // A budget is set, but this span (a week) has none to measure against.
+      // Leaving the row out beats scoring a week against a month.
     } else {
       // No budget set is not a failing grade — it is simply unmeasured.
       budgetScore = 50;
@@ -443,7 +467,7 @@ class RestApiRepository implements MyCentsRepository {
     }
 
     return FinancialHealthScore(
-      overall: (budgetScore + trendScore) / 2,
+      overall: budgetScore == null ? trendScore : (budgetScore + trendScore) / 2,
       metrics: metrics,
     );
   }
@@ -546,9 +570,17 @@ class RestApiRepository implements MyCentsRepository {
           body: {'shareAmount': shareAmount.toStringAsFixed(2)});
 
   @override
-  Future<void> reassignAssignment(String assignmentId, String newMemberId) =>
-      _actOnAssignment(assignmentId, 'reassign',
-          body: {'assigneeEmail': newMemberId});
+  Future<void> reassignAssignment(
+    String assignmentId, {
+    required String email,
+    double? shareAmount,
+  }) =>
+      // Email, not a member id: the server resolves people by email only, and
+      // sending the id made every reassign fail.
+      _actOnAssignment(assignmentId, 'reassign', body: {
+        'assigneeEmail': email,
+        'shareAmount': ?shareAmount?.toStringAsFixed(2),
+      });
 
   /// The assignment endpoints are nested under their split, but the UI only
   /// ever holds an assignment id (it arrives from a notification). Resolve

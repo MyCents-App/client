@@ -5,6 +5,7 @@ import '../../data/api/api_exception.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/translation_providers.dart';
 import '../../theme/app_palette.dart';
+import 'gemini_key_section.dart';
 
 /// Edit the profile fields the user owns.
 ///
@@ -146,6 +147,8 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
               onSelectionChanged: (chosen) =>
                   ref.read(displayLanguageProvider.notifier).set(chosen.first),
             ),
+            const SizedBox(height: 28),
+            const GeminiKeySection(),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(14),

@@ -4,6 +4,8 @@
          only the debug manifest declared this, for Flutter's hot reload. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Android 13+: without it FCM pushes are delivered but never shown. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="mycents"
@@ -33,6 +35,10 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- Pushes that name no channel go here too (MainActivity creates it). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="mycents_default" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

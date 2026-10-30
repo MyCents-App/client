@@ -7,8 +7,8 @@ import '../../models/expense_item.dart';
 import '../../providers/data_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/app_palette.dart';
-import '../../widgets/expense_row.dart';
 import '../../widgets/getting_started_card.dart';
+import '../../widgets/grouped_expense_list.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../../widgets/formatters.dart';
 
@@ -85,63 +85,69 @@ class _HomeBody extends StatelessWidget {
       grouped.putIfAbsent(key, () => []).add(item);
     }
 
-    return RefreshIndicator(
-      onRefresh: () async {},
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+    final summary = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [context.palette.primary, context.palette.primaryDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const GettingStartedCard(),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [context.palette.primary, context.palette.primaryDark],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'This month',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  Formatters.currency(thisTotal),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  comparison,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                if (budget > 0) ...[
-                  const SizedBox(height: 16),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: (thisTotal / budget).clamp(0, 1),
-                      minHeight: 8,
-                      backgroundColor: Colors.white24,
-                      valueColor: const AlwaysStoppedAnimation(Colors.white),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${Formatters.currency(thisTotal)} of ${Formatters.currency(budget)} budget',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ],
-              ],
+          const Text(
+            'This month',
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            Formatters.currency(thisTotal),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            comparison,
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          if (budget > 0) ...[
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: (thisTotal / budget).clamp(0, 1),
+                minHeight: 8,
+                backgroundColor: Colors.white24,
+                valueColor: const AlwaysStoppedAnimation(Colors.white),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${Formatters.currency(thisTotal)} of ${Formatters.currency(budget)} budget',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    return RefreshIndicator(
+      onRefresh: () async {},
+      child: GroupedExpenseList(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+        groups: grouped,
+        // Same editor for every expense; the receipt behind a scanned one
+        // is linked from inside it.
+        onTap: (item) => context.push('/manual-entry', extra: item),
+        leading: [
+          const GettingStartedCard(),
+          summary,
           const SizedBox(height: 24),
           const Text(
             'Recent Transactions',
@@ -157,43 +163,7 @@ class _HomeBody extends StatelessWidget {
                   style: TextStyle(color: context.palette.textSecondary),
                 ),
               ),
-            )
-          else
-            for (final entry in grouped.entries) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Text(
-                  entry.key,
-                  style: TextStyle(
-                    color: context.palette.textSecondary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-              Material(
-                color: context.palette.surface,
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Column(
-                    children: [
-                      for (final item in entry.value) ...[
-                        ExpenseRow(
-                          item: item,
-                          // Same editor for every expense; the receipt
-                          // behind a scanned one is linked from inside it.
-                          onTap: () =>
-                              context.push('/manual-entry', extra: item),
-                        ),
-                        if (item != entry.value.last) const Divider(height: 1),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
         ],
       ),
     );

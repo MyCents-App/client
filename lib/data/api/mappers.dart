@@ -106,21 +106,48 @@ class Mappers {
     );
   }
 
+  /// The review screen's one-tap choices: the item's own category first, then
+  /// the backend's `categoryAlternatives`. Empty unless there is at least one
+  /// real alternative — an item awaiting review gets the full picker instead.
+  /// A label this app does not know is skipped rather than guessed at, and
+  /// a subcategory not offered under its category becomes "Other".
+  static List<CategoryOption> suggestions(
+      Category? resolved, String subCategory, dynamic alternatives) {
+    if (resolved == null || alternatives is! List) return const [];
+    final out = [CategoryOption(resolved, subCategory)];
+    for (final raw in alternatives) {
+      if (raw is! Map) continue;
+      final category = categoryOrNull(raw['category']);
+      if (category == null || out.any((o) => o.category == category)) continue;
+      final sub = raw['subcategory'] as String?;
+      out.add(CategoryOption(
+          category,
+          sub != null && category.subcategories.contains(sub)
+              ? sub
+              : otherSubcategory));
+    }
+    return out.length > 1 ? out : const [];
+  }
+
   /// Items on the review screen, straight from `/receipts/categorize`.
   static ExpenseItem reviewItem(Map<String, dynamic> json, DateTime when) {
     final resolved = categoryOrNull(json['category']);
     final needsReview = json['needsReview'] as bool? ?? (resolved == null);
+    final subCategory = json['subcategory'] as String? ?? otherSubcategory;
     return ExpenseItem(
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
       nameEn: _nonEmpty(json['nameEn']),
       price: money(json['price']),
       category: resolved ?? unresolvedCategory,
-      subCategory: json['subcategory'] as String? ?? otherSubcategory,
+      subCategory: subCategory,
       date: when,
       matchStep: needsReview ? 6 : (json['pipelineStep'] as int? ?? 6),
       confidence: needsReview ? 0 : money(json['pipelineConfidence']),
       isCorrected: json['isUserCorrected'] as bool? ?? false,
+      suggestions: needsReview
+          ? const []
+          : suggestions(resolved, subCategory, json['categoryAlternatives']),
     );
   }
 
@@ -293,7 +320,13 @@ class Mappers {
     final at = shop == null ? '' : ' from $shop';
     switch (type) {
       case NotificationType.splitCreated:
-        return '$who shared an item with you$at.';
+        // itemSummary names every item shared with you in that split
+        // ("Coke, Chips and Ice"). A manual expense has no shop and the
+        // server files its name as the merchant; "Dinner from Dinner" reads
+        // badly, so the shop is dropped when it only repeats the item.
+        final items = j['itemSummary'] as String?;
+        final where = items != null && items == shop ? '' : at;
+        return '$who shared ${items ?? 'an item'} with you$where.';
       case NotificationType.splitAccepted:
         return '$who accepted the item you shared$at.';
       case NotificationType.splitRejected:

@@ -79,7 +79,7 @@ void main() {
       expect(text, contains('100% more'));
     });
 
-    test('a year is paced against twelve months of budget', () {
+    test('a year is paced against exactly twelve months of budget', () {
       final text = buildInsightText(facts(
         range: DateRange(DateTime(2026, 1, 1), DateTime(2026, 12, 31)),
         now: DateTime(2026, 9, 10),
@@ -87,9 +87,20 @@ void main() {
         budget: 10000,
       ));
 
-      // 365 days at ฿328.5 is ฿119,918 — near enough twelve months.
-      expect(text, contains('฿119,918'));
+      expect(text, contains('฿120,000'));
       expect(text, contains('year'));
+    });
+  });
+
+  group('DateRange.budgetFor', () {
+    test('a month is the monthly figure, a year twelve of it', () {
+      expect(DateRange.thisMonth(DateTime(2026, 2, 10)).budgetFor(12000), 12000);
+      expect(DateRange.thisYear(DateTime(2026, 2, 10)).budgetFor(12000), 144000);
+    });
+
+    test('a week has no budget, and neither does an unset one', () {
+      expect(DateRange.thisWeek(DateTime(2026, 2, 10)).budgetFor(12000), isNull);
+      expect(DateRange.thisMonth(DateTime(2026, 2, 10)).budgetFor(0), isNull);
     });
 
   });

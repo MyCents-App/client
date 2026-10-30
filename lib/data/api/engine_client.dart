@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../config/app_config.dart';
+import '../gemini_key_store.dart';
 import 'api_exception.dart';
 
 /// Client for the extraction engine (Surya OCR + the fine-tuned model),
@@ -24,19 +25,49 @@ import 'api_exception.dart';
 /// below is unchanged. Two statuses are the backend's own: 503 when no
 /// engine is configured, 502 when it cannot be reached.
 class EngineClient {
-  EngineClient({http.Client? client, required Future<String> Function() token})
-      : _client = client ?? http.Client(),
-        _token = token; // ignore: prefer_initializing_formals
+  EngineClient({
+    http.Client? client,
+    required Future<String> Function() token,
+    GeminiKeyStore? geminiKey,
+  })  : _client = client ?? http.Client(),
+        _token = token, // ignore: prefer_initializing_formals
+        _geminiKey = geminiKey; // ignore: prefer_initializing_formals
 
   final http.Client _client;
   final Future<String> Function() _token;
+  final GeminiKeyStore? _geminiKey;
 
   String get _base => '${AppConfig.apiBaseUrl}/api/v1/engine';
 
+  /// Every engine call carries the user's own Gemini key when they have
+  /// one, so the backend can put it in the chain (see [GeminiKeyStore]).
   Future<Map<String, String>> _authHeaders() async => {
         'Authorization': 'Bearer ${await _token()}',
         'Accept': 'application/json',
+        ...?await _geminiKey?.headers(),
       };
+
+  /// Whether Gemini accepts [key], asked through the backend without
+  /// spending any quota. Null when it does; otherwise why not.
+  Future<String?> checkGeminiKey(String key) async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$_base/ready'),
+        headers: {
+          'Authorization': 'Bearer ${await _token()}',
+          'Accept': 'application/json',
+          'X-Gemini-Key': key,
+        },
+      ).timeout(const Duration(seconds: 30));
+      final body = jsonDecode(response.body);
+      final own = body is Map ? body['own'] : null;
+      if (own is Map && own['ok'] == true) return null;
+      if (own is Map && own['reason'] is String) return own['reason'] as String;
+      return 'The server could not check the key (HTTP ${response.statusCode}).';
+    } catch (e) {
+      return 'Could not reach the server to check the key.';
+    }
+  }
 
   /// Extract one receipt from one or more photos.
   ///

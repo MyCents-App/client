@@ -37,13 +37,7 @@ class InsightFacts {
   ///
   /// The budget is a MONTHLY figure, so pacing it against a week or a year
   /// would be comparing different units.
-  bool get isCalendarMonth {
-    final lastDay = DateTime(range.start.year, range.start.month + 1, 0).day;
-    return range.start.day == 1 &&
-        range.end.day == lastDay &&
-        range.start.month == range.end.month &&
-        range.start.year == range.end.year;
-  }
+  bool get isCalendarMonth => range.isCalendarMonth;
 
   bool get isCurrentPeriod => range.contains(now);
 
@@ -66,18 +60,9 @@ class InsightFacts {
   /// confident wrong sentence.
   bool get supportsInsight => periodNoun == 'month' || periodNoun == 'year';
 
-  /// The budget that applies to THIS span.
-  ///
-  /// The user sets one monthly figure, so any other period gets a pro-rated
-  /// share of it at the same daily rate — 12 months over 365.25 days, which
-  /// keeps a week worth the same whichever month it falls in. A calendar
-  /// month uses the figure itself rather than 30-point-something days of
-  /// daily rate, because that is the number the user actually typed.
-  double get periodBudget {
-    if (budget <= 0) return 0;
-    if (isCalendarMonth) return budget;
-    return budget * 12 / 365.25 * lengthInDays;
-  }
+  /// The budget that applies to THIS span — see [DateRange.budgetFor].
+  /// 0 when there is none: no budget set, or a span (a week) that has none.
+  double get periodBudget => range.budgetFor(budget) ?? 0;
 
   /// How far through the period we are, 0..1. A finished period is 1.
   double get elapsedFraction {
@@ -126,9 +111,9 @@ String buildInsightText(InsightFacts f) {
 
 /// Budget pace, for whichever span is on screen.
 ///
-/// A year is pro-rated from the monthly figure (see
+/// A year is twelve times the monthly figure (see
 /// [InsightFacts.periodBudget]) and the sentence says so, because
-/// "your ฿119,918 budget" would be a number the user never set. Past periods
+/// "your ฿120,000 budget" would be a number the user never set. Past periods
 /// are reported in the past tense rather than skipped — "did I keep to it" is
 /// worth answering after the fact.
 String? _budgetSentence(InsightFacts f) {
@@ -145,8 +130,7 @@ String? _budgetSentence(InsightFacts f) {
   final target_ = _money(target);
   final derived = f.isCalendarMonth
       ? 'your $target_ budget'
-      : "this $noun's $target_ share of your ${_money(f.budget)} monthly "
-          'budget';
+      : "this $noun's $target_ budget (12 × your ${_money(f.budget)} a month)";
 
   if (!f.isCurrentPeriod) {
     return used > 1

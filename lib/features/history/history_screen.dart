@@ -6,8 +6,8 @@ import '../../models/category.dart';
 import '../../models/expense_item.dart';
 import '../../providers/data_providers.dart';
 import '../../theme/app_palette.dart';
-import '../../widgets/expense_row.dart';
 import '../../widgets/formatters.dart';
+import '../../widgets/grouped_expense_list.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -19,6 +19,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _searchController = TextEditingController();
   String _query = '';
+
   /// Categories to include. Empty means no category filter at all — an
   /// empty selection is "show everything", not "show nothing".
   final Set<Category> _categoryFilter = {};
@@ -116,7 +117,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           _categoryFilter.remove(cat);
                         }
                       }),
-                      avatar: Icon(cat.icon, size: 15, color: cat.colorIn(context)),
+                      avatar: Icon(
+                        cat.icon,
+                        size: 15,
+                        color: cat.colorIn(context),
+                      ),
                     ),
                   ),
               ],
@@ -174,51 +179,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   grouped.putIfAbsent(key, () => []).add(item);
                 }
 
-                return ListView(
+                return GroupedExpenseList(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-                  children: [
-                    for (final entry in grouped.entries) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 14, bottom: 4),
-                        child: Text(
-                          entry.key,
-                          style: TextStyle(
-                            color: context.palette.textSecondary,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ),
-                      Material(
-                        color: context.palette.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Column(
-                            children: [
-                              for (final item in entry.value) ...[
-                                ExpenseRow(
-                                  item: item,
-                                  // Editing an EXPENSE is the same job
-                                  // whether it came from a receipt or was
-                                  // typed in, so both open the same editor.
-                                  // The receipt behind it stays reachable
-                                  // from a link inside that screen.
-                                  onTap: () => context.push(
-                                    '/manual-entry',
-                                    extra: item,
-                                  ),
-                                ),
-                                if (item != entry.value.last)
-                                  const Divider(height: 1),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                  headerTopPadding: 14,
+                  groups: grouped,
+                  // Editing an EXPENSE is the same job whether it came from
+                  // a receipt or was typed in, so both open the same editor.
+                  // The receipt behind it stays reachable from a link inside
+                  // that screen.
+                  onTap: (item) => context.push('/manual-entry', extra: item),
                 );
               },
             ),

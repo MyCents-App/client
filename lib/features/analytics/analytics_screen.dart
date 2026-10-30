@@ -64,8 +64,10 @@ extension on _Period {
 /// only covers the current period's number, not what the score means.
 const _metricExplanations = <String, String>{
   'budget':
-      'How much of your monthly budget you\'ve used so far this period. '
-      'Staying under budget scores higher; going over pulls the score down.',
+      'How much of your budget you\'ve used this period: your monthly '
+      'budget for a month, twelve times it for a year. Weeks are not scored '
+      'against a budget. Staying under scores higher; going over pulls the '
+      'score down.',
   'balance':
       'How spread out your spending is across categories. Spending a lot '
       'in one category (e.g. mostly dining) scores lower than spending '

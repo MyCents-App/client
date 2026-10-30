@@ -40,6 +40,13 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    // First: unregistering is an authenticated call, so after the sign-out
+    // below it could not be made and this phone would keep getting the
+    // account's pushes.
+    await ref.read(pushServiceProvider).unregister(ref.read(repositoryProvider));
+    // The key is the person's, not the phone's: the next account to sign in
+    // here must not scan on this one's quota.
+    await ref.read(geminiKeyStoreProvider).clear();
     await ref.read(authServiceProvider).signOut();
     await ref.read(repositoryProvider).logout();
     ref.read(currentUserProvider.notifier).state = null;

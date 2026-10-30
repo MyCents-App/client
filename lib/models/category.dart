@@ -119,6 +119,9 @@ extension CategoryX on Category {
           'Food delivery',
           'Bakery & desserts',
           'Drinks & beverages',
+          // Also a Groceries subcategory: raw shrimp from the market is
+          // Groceries, a shrimp dish at a food court is Food & Dining.
+          'Meat & seafood',
         ];
       case Category.groceries:
         return const [

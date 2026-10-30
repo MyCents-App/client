@@ -1,5 +1,14 @@
 import 'category.dart';
 
+/// One category an item could be filed under, with the subcategory that goes
+/// with it there.
+class CategoryOption {
+  const CategoryOption(this.category, [this.subCategory = otherSubcategory]);
+
+  final Category category;
+  final String subCategory;
+}
+
 /// A single line-item expense. May belong to a [Receipt] (scanned) or stand
 /// alone (manually entered).
 class ExpenseItem {
@@ -18,6 +27,7 @@ class ExpenseItem {
     this.isCorrected = false,
     this.isShare = false,
     this.isDuplicateSuspect = false,
+    this.suggestions = const [],
   });
 
   final String id;
@@ -67,6 +77,16 @@ class ExpenseItem {
   final bool isDuplicateSuspect;
   bool isCorrected;
 
+  /// The review screen's one-tap choices, best first. The first is what the
+  /// pipeline decided when the receipt was categorized; the rest are the
+  /// backend's next most likely categories. Empty when there is nothing to
+  /// offer — an item awaiting review, or one from history.
+  ///
+  /// The first entry is kept, rather than read back off [category], so that
+  /// going back to it after trying another can be told apart from a
+  /// correction: the user did not choose it, the pipeline did.
+  final List<CategoryOption> suggestions;
+
   /// Items resolved automatically with reasonable confidence.
   bool get isAutoCategorized => !isManual && matchStep <= 5 && confidence >= 0.55;
 
@@ -102,6 +122,7 @@ class ExpenseItem {
       isShare: isShare,
       isDuplicateSuspect: isDuplicateSuspect,
       isCorrected: isCorrected ?? this.isCorrected,
+      suggestions: suggestions,
     );
   }
 }

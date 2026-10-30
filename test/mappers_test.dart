@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mycents/models/app_notification.dart';
 import 'package:mycents/data/api/mappers.dart';
 import 'package:mycents/models/category.dart';
 import 'package:mycents/models/receipt.dart';
@@ -146,6 +147,30 @@ void main() {
       // splitId is threaded onto each assignment so the UI can act on one
       // without carrying the split around.
       expect(split.itemAssignments.every((a) => a.splitId == 's1'), isTrue);
+    });
+  });
+
+  group('notification text', () {
+    test('a split notification names every item shared', () {
+      expect(
+        Mappers.notificationText(NotificationType.splitCreated, {
+          'actorName': 'Milo',
+          'merchantName': 'Makro',
+          'itemSummary': 'Coke and Chips',
+        }),
+        'Milo shared Coke and Chips with you from Makro.',
+      );
+    });
+
+    test('a manual expense does not read "Dinner from Dinner"', () {
+      expect(
+        Mappers.notificationText(NotificationType.splitCreated, {
+          'actorName': 'Milo',
+          'merchantName': 'Dinner',
+          'itemSummary': 'Dinner',
+        }),
+        'Milo shared Dinner with you.',
+      );
     });
   });
 }

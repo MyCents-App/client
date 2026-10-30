@@ -653,22 +653,26 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     // split AND its assignments — the backend has no empty-split state, and a
     // split with nobody assigned to anything is not actionable.
     //
-    // shareAmount is omitted so the server divides each item evenly among
-    // everyone on it (including the payer when they kept a share), keeping
-    // that arithmetic in one place.
+    // A blank amount is an even slice of the item among everyone on it. When
+    // the payer kept a share it is worked out HERE: the server divides only
+    // among the people a share is sent to, and the payer is never sent, so
+    // "me and Alice, blank" used to hand Alice the whole item. When the payer
+    // kept nothing, the server's division among the assignees is right and
+    // the amount is still omitted.
     final shares = <ItemShare>[];
     for (final item in widget.receipt.items) {
-      final assigned = Map<String, double?>.from(_sharesFor(item.id))
-        ..remove(_meId);
+      final everyone = _sharesFor(item.id);
+      final keptByMe = everyone.containsKey(_meId);
+      final assigned = Map<String, double?>.from(everyone)..remove(_meId);
       for (final entry in assigned.entries) {
         final id = entry.key;
-        final amount = entry.value;
+        final amount = entry.value ??
+            (keptByMe ? evenShare(item.price, everyone.length) : null);
         // Null email is the wire form of "belongs to nobody" — the server
         // reads the absence and stores the share already discarded, with
         // nobody to notify and no answer to wait for.
-        // shareAmount is sent only when the user typed one. Omitting it is
-        // the signal for "divide this item evenly", and that arithmetic is
-        // the server's — computing it here would fork the rounding rule.
+        // Omitting shareAmount is the signal for "divide this item evenly
+        // among the people it is sent to" — see above for when that is right.
         if (id == nobodyMemberId) {
           shares.add(ItemShare(itemId: item.id, shareAmount: amount));
           continue;
@@ -768,7 +772,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text('Tap any category to change it.',
+                Text('Tap a dimmed category to switch, or the selected one for every option.',
                     style: TextStyle(color: context.palette.textSecondary, fontSize: 12)),
                 const SizedBox(height: 8),
                 for (final item in auto) _autoRow(item),
@@ -829,18 +833,21 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      InkWell(
-                        onTap: () => _pickCategory(item),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CategoryBadge(item.category, dense: true),
-                            Icon(Icons.edit,
-                                size: 12, color: context.palette.textSecondary),
-                          ],
-                        ),
-                      ),
+                      if (item.suggestions.isEmpty)
+                        InkWell(
+                          onTap: () => _pickCategory(item),
+                          borderRadius: BorderRadius.circular(20),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CategoryBadge(item.category, dense: true),
+                              Icon(Icons.edit,
+                                  size: 12, color: context.palette.textSecondary),
+                            ],
+                          ),
+                        )
+                      else
+                        ..._suggestionChips(item),
                       if (item.subCategory != otherSubcategory)
                         Text(item.subCategory,
                             style: TextStyle(color: context.palette.textSecondary, fontSize: 11)),
@@ -868,6 +875,41 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
         ),
       ),
     );
+  }
+
+  /// The pipeline's answer, selected, and the next most likely categories
+  /// beside it, dimmed, in a fixed order so nothing jumps when one is tapped.
+  /// The selected chip opens the full picker, as the single badge did; a
+  /// category picked there that is not one of the suggestions leads the row.
+  List<Widget> _suggestionChips(ExpenseItem item) {
+    final offered = item.suggestions.any((o) => o.category == item.category);
+    return [
+      if (!offered)
+        _CategoryChoiceChip(
+            category: item.category,
+            selected: true,
+            onTap: () => _pickCategory(item)),
+      for (var i = 0; i < item.suggestions.length; i++)
+        _CategoryChoiceChip(
+          category: item.suggestions[i].category,
+          selected: item.suggestions[i].category == item.category,
+          onTap: item.suggestions[i].category == item.category
+              ? () => _pickCategory(item)
+              : () => _chooseSuggestion(item, i),
+        ),
+    ];
+  }
+
+  void _chooseSuggestion(ExpenseItem item, int index) {
+    final option = item.suggestions[index];
+    setState(() {
+      item.category = option.category;
+      item.subCategory = option.subCategory;
+      // Back to what the pipeline chose is not a correction, and must not
+      // reach the learning loop as one: only isUserSet items are PATCHed on
+      // confirm, and a PATCH writes the item into the shared catalog.
+      item.isCorrected = index != 0;
+    });
   }
 
   Widget _needsInputRow(ExpenseItem item) {
@@ -933,6 +975,58 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
             ),
             _sharedWithRow(item),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One category on the review screen's suggestion row: filled when it is the
+/// item's category, dimmed otherwise. No percentage — the backend ranks these
+/// with a margin, not a probability, and does not send the number.
+class _CategoryChoiceChip extends StatelessWidget {
+  const _CategoryChoiceChip({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Category category;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = category.colorIn(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Opacity(
+        opacity: selected ? 1 : 0.45,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: selected ? color.withValues(alpha: 0.12) : null,
+              border: Border.all(color: color.withValues(alpha: selected ? 0.6 : 0.5)),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(category.icon, color: color, size: 13),
+                const SizedBox(width: 5),
+                Text(category.label,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 11)),
+                if (selected) ...[
+                  const SizedBox(width: 3),
+                  Icon(Icons.edit, size: 11, color: context.palette.textSecondary),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

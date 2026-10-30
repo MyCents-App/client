@@ -39,6 +39,10 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   final List<Friend> _sharedWith = [];
   List<Friend>? _friends;
 
+  /// What each friend in [_sharedWith] pays, by friend id. Blank means an
+  /// even slice of the whole amount, the payer included.
+  final Map<String, TextEditingController> _shareControllers = {};
+
   bool get _isEdit => widget.existing != null;
 
   @override
@@ -57,6 +61,9 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   void dispose() {
     _nameController.dispose();
     _amountController.dispose();
+    for (final c in _shareControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -129,29 +136,97 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                     _sharedWith.add(f);
                   } else {
                     _sharedWith.removeWhere((s) => s.id == f.id);
+                    _shareControllers.remove(f.id)?.dispose();
                   }
                 }),
               ),
           ],
         ),
-        if (_sharedWith.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            // The server divides evenly when no explicit share is sent.
-            'Split ${_sharedWith.length + 1} ways, including you.',
-            style: TextStyle(
-                color: context.palette.textSecondary, fontSize: 12.5),
-          ),
-        ],
+        if (_sharedWith.isNotEmpty) ..._shareAmounts(),
       ],
     );
   }
 
+  /// The amount field's value, or null while it is empty or not a number.
+  double? get _total => double.tryParse(_amountController.text.trim());
+
+  /// What each friend pays, by friend id: what was typed, else an even slice
+  /// of the whole amount with the payer counted as one of the ways.
+  Map<String, double> _shares(double total) {
+    final even = evenShare(total, _sharedWith.length + 1);
+    return {
+      for (final f in _sharedWith)
+        f.id: double.tryParse(_shareControllers[f.id]?.text.trim() ?? '') ??
+            even,
+    };
+  }
+
+  List<Widget> _shareAmounts() {
+    final total = _total;
+    final shares = total == null ? null : _shares(total);
+    final given = shares?.values.fold(0.0, (s, v) => s + v) ?? 0.0;
+    final over = total != null && given > total + 0.001;
+    final even = total == null ? null : evenShare(total, _sharedWith.length + 1);
+
+    return [
+      const SizedBox(height: 4),
+      for (final f in _sharedWith)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: TextFormField(
+            key: ValueKey('share-${f.id}'),
+            controller: _shareControllers.putIfAbsent(
+                f.id, () => TextEditingController()),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixText: '฿ ',
+              labelText: "${f.displayName}'s share",
+              hintText: even == null
+                  ? 'even split'
+                  : '${even.toStringAsFixed(2)} (even split)',
+            ),
+            onChanged: (_) => setState(() {}),
+            validator: (v) {
+              final t = (v ?? '').trim();
+              if (t.isEmpty) return null;
+              final n = double.tryParse(t);
+              if (n == null || n < 0) return 'Enter a valid amount';
+              return null;
+            },
+          ),
+        ),
+      const SizedBox(height: 8),
+      Text(
+        total == null
+            ? 'Enter the amount to see everyone\'s share.'
+            : over
+                ? 'Shares add up to ${Formatters.currency(given)}, more than '
+                    'the ${Formatters.currency(total)} total.'
+                : 'You keep ${Formatters.currency(total - given)}. '
+                    'Blank shares are an even split, you included.',
+        style: TextStyle(
+          color: over ? context.palette.error : context.palette.textSecondary,
+          fontSize: 12.5,
+        ),
+      ),
+    ];
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    final price = double.parse(_amountController.text);
+    final shares = _shares(price);
+    if (shares.values.fold(0.0, (s, v) => s + v) > price + 0.001) {
+      // The server would refuse it too (over-assigned), but only after the
+      // expense itself had been saved.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The shares add up to more than the amount.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     final repo = ref.read(repositoryProvider);
-    final price = double.parse(_amountController.text);
     try {
       if (_isEdit && widget.existing!.isShare) {
         // Only the category is this user's to set; everything else on the
@@ -191,8 +266,15 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
           try {
             await repo.shareItems(
               shares: [
+                // Always an explicit amount. Left to the server, a blank
+                // share is divided among the people it is SENT to — the payer
+                // is not one of them — so one friend got the whole bill.
                 for (final f in _sharedWith)
-                  ItemShare(itemId: saved.id, assigneeEmail: f.email),
+                  ItemShare(
+                    itemId: saved.id,
+                    assigneeEmail: f.email,
+                    shareAmount: shares[f.id],
+                  ),
               ],
             );
           } on ApiException catch (e) {
@@ -351,6 +433,8 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
               readOnly: isShare,
               decoration: const InputDecoration(
                   labelText: 'Amount (THB)', prefixText: '฿ '),
+              // The share fields show even splits and "you keep" from it.
+              onChanged: (_) => setState(() {}),
               validator: (v) {
                 final n = double.tryParse(v ?? '');
                 if (n == null || n <= 0) return 'Enter a valid amount';

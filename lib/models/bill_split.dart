@@ -1,5 +1,15 @@
 import 'friend.dart';
 
+/// An even slice of [price] among [ways] people, to the satang, rounded
+/// half-up — the server's rule (`_even_share` in repositories/splits.py), so
+/// a share worked out here matches one worked out there.
+///
+/// Needed client-side because the server's even split counts only the
+/// people a share is SENT to. The payer is never sent, so "me and Alice,
+/// blank amount" divided one way and handed Alice the whole item.
+double evenShare(double price, int ways) =>
+    ways <= 0 ? price : (price * 100 / ways).round() / 100;
+
 /// One (item, person) pair to share. An item shared by N people is N of
 /// these against the same [itemId] — the shape that makes "item 2, split
 /// between A and B" expressible at all.

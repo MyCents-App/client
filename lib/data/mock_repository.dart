@@ -100,6 +100,13 @@ class MockRepository implements MyCentsRepository {
     return _currentUser!;
   }
 
+  // Nothing pushes to a mock account, so there is nowhere to register.
+  @override
+  Future<void> registerDeviceToken(String token) async {}
+
+  @override
+  Future<void> unregisterDeviceToken(String token) async {}
+
   @override
   Future<List<Receipt>> getReceipts() async {
     await Future.delayed(_delay);
@@ -159,6 +166,10 @@ class MockRepository implements MyCentsRepository {
 
   @override
   Future<bool> engineReady() async => true;
+
+  // No backend to ask; scanning is mocked anyway.
+  @override
+  Future<String?> checkGeminiKey(String key) async => null;
 
   @override
   Future<void> deleteExpenseItem(String id) async {
@@ -273,8 +284,9 @@ class MockRepository implements MyCentsRepository {
     final total = current.fold(0.0, (s, i) => s + i.price);
     final previousTotal = previous.fold(0.0, (s, i) => s + i.price);
 
+    final budget = _budgetAdherence(total, range);
     final metrics = <HealthScoreMetric>[
-      _budgetAdherence(total, periodDays),
+      ?budget,
       _categoryBalance(current, total),
       _spendingConsistency(current, range),
       _momentum(total, previousTotal),
@@ -287,7 +299,8 @@ class MockRepository implements MyCentsRepository {
     return FinancialHealthScore(overall: overall, metrics: metrics);
   }
 
-  HealthScoreMetric _budgetAdherence(double total, int periodDays) {
+  /// Null for a week: it has no budget (see [DateRange.budgetFor]).
+  HealthScoreMetric? _budgetAdherence(double total, DateRange range) {
     final budget = _currentUser?.monthlyBudget ?? 0;
     if (budget <= 0) {
       return HealthScoreMetric(
@@ -297,8 +310,9 @@ class MockRepository implements MyCentsRepository {
         detail: 'Set a monthly budget in Profile to track this.',
       );
     }
-    final periodBudget = budget * (periodDays / 30.0);
-    final ratio = periodBudget <= 0 ? 0.0 : total / periodBudget;
+    final periodBudget = range.budgetFor(budget);
+    if (periodBudget == null) return null;
+    final ratio = total / periodBudget;
     final score = (100 - ((ratio - 0.7).clamp(0, 1.3) / 1.3) * 100).clamp(0, 100);
     final pct = (ratio * 100).round();
     return HealthScoreMetric(
@@ -486,11 +500,20 @@ class MockRepository implements MyCentsRepository {
   }
 
   @override
-  Future<void> reassignAssignment(String assignmentId, String newMemberId) async {
+  Future<void> reassignAssignment(
+    String assignmentId, {
+    required String email,
+    double? shareAmount,
+  }) async {
     await Future.delayed(_delay);
     final split = _splitForAssignment(assignmentId);
     final assignment = split.itemAssignments.firstWhere((a) => a.id == assignmentId);
-    assignment.memberId = newMemberId;
+    final friend = _friends.where((f) => f.email == email).firstOrNull;
+    assignment.memberId = friend?.id ?? email;
+    if (friend != null && !split.members.any((m) => m.id == friend.id)) {
+      split.members.add(friend);
+    }
+    if (shareAmount != null) assignment.shareAmount = shareAmount;
     assignment.responseStatus = ResponseStatus.pending;
     if (split.status == SplitStatus.settled) {
       split.status = SplitStatus.pending;

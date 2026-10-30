@@ -38,6 +38,11 @@ abstract class MyCentsRepository {
   /// Null means "leave unchanged", not "clear".
   Future<AppUser> updateProfile({String? displayName, String? avatarUrl});
 
+  /// Tell the backend where to push this account's notifications, and stop.
+  /// [token] is this install's FCM registration token.
+  Future<void> registerDeviceToken(String token);
+  Future<void> unregisterDeviceToken(String token);
+
   // Expenses / receipts
   Future<List<Receipt>> getReceipts();
   Future<Receipt> getReceipt(String id);
@@ -60,6 +65,10 @@ abstract class MyCentsRepository {
   /// engine lives on a GPU workstation behind a tunnel that is often off, and
   /// finding out afterwards costs the user two photos and a wait.
   Future<bool> engineReady();
+
+  /// Whether Gemini accepts the user's own API key. Null when it does;
+  /// otherwise a sentence saying why not. Spends none of the key's quota.
+  Future<String?> checkGeminiKey(String key);
 
   /// Set YOUR category on a share accepted from someone else's receipt.
   ///
@@ -97,7 +106,14 @@ abstract class MyCentsRepository {
   Future<BillSplit?> getSplitForReceipt(String receiptId);
   Future<Assignment> getAssignment(String assignmentId);
   Future<void> respondToAssignment(String assignmentId, bool accept);
-  Future<void> reassignAssignment(String assignmentId, String newMemberId);
+  /// Hand a declined share to someone else. [email] is who — email is the
+  /// only thing that resolves a person. [shareAmount], when given, changes
+  /// what they are asked for in the same step.
+  Future<void> reassignAssignment(
+    String assignmentId, {
+    required String email,
+    double? shareAmount,
+  });
   Future<void> insistAssignment(String assignmentId);
 
   /// Owner's "not theirs, and not mine either" after a rejection.

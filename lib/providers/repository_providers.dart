@@ -1,9 +1,12 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../data/api/rest_repository.dart';
 import '../data/auth_service.dart';
+import '../data/gemini_key_store.dart';
 import '../data/mock_repository.dart';
+import '../data/push_service.dart';
 import '../data/repository.dart';
 import '../models/app_user.dart';
 
@@ -15,7 +18,7 @@ import '../models/app_user.dart';
 /// network and no GPU. See [AppConfig] for the --dart-define flags.
 final repositoryProvider = Provider<MyCentsRepository>((ref) {
   if (AppConfig.useRealBackend) {
-    final repo = RestApiRepository();
+    final repo = RestApiRepository(geminiKey: ref.read(geminiKeyStoreProvider));
     ref.onDispose(repo.dispose);
     return repo;
   }
@@ -23,6 +26,11 @@ final repositoryProvider = Provider<MyCentsRepository>((ref) {
 });
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
+
+final geminiKeyStoreProvider = Provider<GeminiKeyStore>((ref) => GeminiKeyStore());
+
+final pushServiceProvider =
+    Provider<PushService>((ref) => PushService(FirebaseMessaging.instance));
 
 /// Bumped after any mutation (add/edit/delete expense, confirm receipt,
 /// assign split, etc.) so FutureProviders that read from the in-memory
