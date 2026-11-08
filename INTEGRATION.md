@@ -398,6 +398,35 @@ DeepSeek. Over its quota Gemini answers 503 and the next one serves, so a key
 only ever adds capacity. The screen warns that Google may train on and
 human-review free-tier input. Full account in the root HANDOVER §3l.
 
+## Continue with IDEN (8 Nov 2026, optional)
+
+A second sign-in button beside Google, for accounts on an IDEN identity
+provider (https://iden.live). **Off unless both sides are configured** — with
+no defines the login screen and every request are exactly as before.
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
+            --dart-define=IDEN_CLIENT_ID=<client id from the IDEN dashboard>
+# optional: --dart-define=IDEN_ISSUER=https://iden.live   (the default)
+```
+
+and in `server/.env`: `IDEN_ISSUER=https://iden.live`, `IDEN_CLIENT_ID=<same id>`.
+
+- The IDEN app is a **public** client with redirect URI
+  `com.mycents.mycents:/oauthredirect` (registered in IDEN, wired in
+  `android/app/build.gradle.kts` and `ios/Runner/Info.plist`).
+- Sign-in is OpenID Connect + PKCE in the system browser (`flutter_appauth`).
+  Tokens live in `flutter_secure_storage`; `lib/data/iden_auth.dart` refreshes
+  the 10-minute access token with the rotating refresh token.
+- `ApiClient` sends the IDEN **access token** when an IDEN session exists,
+  otherwise the Firebase ID token as always. The backend tells them apart by
+  `iss` and verifies IDEN tokens offline (`server/app/core/iden.py`).
+- IDEN users are separate accounts: `users.id = "iden_<sub>"`. An address that
+  already belongs to a Google account answers 409 on `/me`, shown on the
+  login screen. Unverified IDEN emails are not stored (placeholder instead).
+- `android:taskAffinity=""` was removed from MainActivity: with it, AppAuth's
+  redirect does not return to the app (flutter_appauth README).
+
 ## Verified so far
 
 `flutter analyze` clean, **59 tests pass** (23 Oct 2026) — including the

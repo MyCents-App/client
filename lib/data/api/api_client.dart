@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:http/http.dart' as http;
 
 import '../../config/app_config.dart';
+import '../iden_auth.dart';
 import 'api_exception.dart';
 
 /// Thin HTTP layer over the MyCents backend.
@@ -13,12 +14,14 @@ import 'api_exception.dart';
 /// it on each call and `users.id` IS the Firebase UID, so there is no
 /// separate session to manage here — the token is the session.
 class ApiClient {
-  ApiClient({http.Client? client, fb.FirebaseAuth? auth})
+  ApiClient({http.Client? client, fb.FirebaseAuth? auth, IdenAuth? iden})
       : _client = client ?? http.Client(),
-        _auth = auth ?? fb.FirebaseAuth.instance;
+        _auth = auth ?? fb.FirebaseAuth.instance,
+        _iden = iden ?? IdenAuth.instance;
 
   final http.Client _client;
   final fb.FirebaseAuth _auth;
+  final IdenAuth _iden;
 
   String get _base => AppConfig.apiBaseUrl;
 
@@ -31,6 +34,15 @@ class ApiClient {
   Future<String> token() => _token();
 
   Future<String> _token() async {
+    // Signed in with IDEN instead of Google: send IDEN's access token, which
+    // the backend verifies against IDEN. No IDEN session = Firebase, as before.
+    if (await _iden.hasSession()) {
+      final token = await _iden.accessToken();
+      if (token == null) {
+        throw ApiException('Your IDEN session has ended — sign in again.', statusCode: 401);
+      }
+      return token;
+    }
     final user = _auth.currentUser;
     if (user == null) {
       throw ApiException('Not signed in.', statusCode: 401);

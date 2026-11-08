@@ -19,6 +19,22 @@ class AppConfig {
   // else. The engine's own key lives in server/.env and never ships in an
   // APK, where anyone could unzip it out and use the GPU box for free.
 
+  /// "Continue with IDEN" — optional, off unless IDEN_CLIENT_ID is defined:
+  ///
+  ///     --dart-define=IDEN_CLIENT_ID=<client id from the IDEN dashboard>
+  ///
+  /// Without it the login screen is exactly as before (Google only).
+  static const String idenIssuer =
+      String.fromEnvironment('IDEN_ISSUER', defaultValue: 'https://iden.live');
+  static const String idenClientId =
+      String.fromEnvironment('IDEN_CLIENT_ID', defaultValue: '');
+
+  /// Must be registered, character for character, on the IDEN client. The
+  /// scheme is wired up in android/app/build.gradle.kts and ios Info.plist.
+  static const String idenRedirectUri = 'com.mycents.mycents:/oauthredirect';
+
+  static bool get hasIden => idenClientId.isNotEmpty;
+
   static const Duration engineTimeout = Duration(seconds: 180);
   static const Duration apiTimeout = Duration(seconds: 30);
 

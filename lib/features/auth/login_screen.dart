@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/api/api_exception.dart';
+import '../../data/iden_auth.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/app_palette.dart';
 
@@ -23,6 +25,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _restoreSession() async {
+    if (await _restoreIdenSession()) return;
     final fbUser = ref.read(authServiceProvider).currentFirebaseUser;
     if (fbUser == null) return;
     final user = await ref.read(repositoryProvider).signInWithGoogleAccount(
@@ -58,8 +61,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  // --- Continue with IDEN (only when built with IDEN_CLIENT_ID) -----------
+
+  /// True when a stored IDEN session was restored and we navigated away.
+  Future<bool> _restoreIdenSession() async {
+    try {
+      final profile = await ref.read(authServiceProvider).currentIdenProfile();
+      if (profile == null) return false;
+      await _enterWithIden(profile);
+      return true;
+    } catch (_) {
+      // Offline or the session ended: stay here and let them sign in.
+      return false;
+    }
+  }
+
+  Future<void> _signInWithIden() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final profile = await ref.read(authServiceProvider).signInWithIden();
+      if (profile == null) return; // closed the browser without signing in
+      await _enterWithIden(profile);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = "Couldn't sign in with IDEN — please try again.");
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _enterWithIden(IdenProfile profile) async {
+    // Same entry point as Google: against the real backend this is GET /me
+    // (which creates the account on first sight); the arguments only feed
+    // the offline mock.
+    final user = await ref.read(repositoryProvider).signInWithGoogleAccount(
+          email: profile.email ?? '',
+          displayName: profile.name,
+          avatarUrl: profile.picture,
+        );
+    ref.read(currentUserProvider.notifier).state = user;
+    resetSessionCaches(ref);
+    if (mounted) context.go('/home');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final idenAvailable = ref.read(authServiceProvider).idenAvailable;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -108,6 +159,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
               ),
+              if (idenAvailable) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('continue-with-iden'),
+                    onPressed: _loading ? null : _signInWithIden,
+                    icon: const Icon(Icons.verified_user_outlined, size: 22),
+                    label: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6),
+                      child: Text('Continue with IDEN'),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

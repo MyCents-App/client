@@ -26,6 +26,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // "Continue with IDEN" (flutter_appauth): the browser hands the sign-in
+        // back on com.mycents.mycents:/oauthredirect. Must match the redirect
+        // URI registered for this app in the IDEN dashboard.
+        manifestPlaceholders += mapOf("appAuthRedirectScheme" to "com.mycents.mycents")
     }
 
     buildTypes {
