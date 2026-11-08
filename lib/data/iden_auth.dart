@@ -195,8 +195,12 @@ class IdenAuth {
     }
   }
 
-  /// Ends the IDEN session in this app: revokes the refresh token at IDEN
-  /// (best effort — offline sign-out still signs out) and forgets the tokens.
+  /// Ends MyCents' IDEN access, not the person's IDEN session: forgets the
+  /// tokens and revokes this app's refresh token at IDEN (best effort —
+  /// offline sign-out still signs out). The sign-in at iden.live and every
+  /// other IDEN app stay signed in; that would need /oauth2/logout, which is
+  /// deliberately not called. So the next Continue with IDEN usually comes
+  /// straight back without a password — single sign-on, as with Google.
   Future<void> signOut() async {
     await _load();
     final refresh = _refreshToken;

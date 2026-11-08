@@ -16,6 +16,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _loading = false;
+  // Separate so the spinner shows on the button that was tapped.
+  bool _idenLoading = false;
   String? _error;
 
   @override
@@ -78,7 +80,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _signInWithIden() async {
     setState(() {
-      _loading = true;
+      _idenLoading = true;
       _error = null;
     });
     try {
@@ -90,7 +92,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (e) {
       setState(() => _error = "Couldn't sign in with IDEN — please try again.");
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => _idenLoading = false);
     }
   }
 
@@ -148,7 +150,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: _loading ? null : _signIn,
+                  onPressed: _loading || _idenLoading ? null : _signIn,
                   icon: _loading
                       ? const SizedBox(
                           width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4))
@@ -165,11 +167,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     key: const Key('continue-with-iden'),
-                    onPressed: _loading ? null : _signInWithIden,
-                    icon: const Icon(Icons.verified_user_outlined, size: 22),
-                    label: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 6),
-                      child: Text('Continue with IDEN'),
+                    onPressed: _loading || _idenLoading ? null : _signInWithIden,
+                    icon: _idenLoading
+                        ? const SizedBox(
+                            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4))
+                        : const Icon(Icons.verified_user_outlined, size: 22),
+                    label: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(_idenLoading ? 'Signing in…' : 'Continue with IDEN'),
                     ),
                   ),
                 ),
