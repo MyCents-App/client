@@ -31,7 +31,7 @@ class AppConfig {
 
   /// Must be registered, character for character, on the IDEN client. The
   /// scheme is wired up in android/app/build.gradle.kts and ios Info.plist.
-  static const String idenRedirectUri = 'com.mycents.mycents:/oauthredirect';
+  static const String idenRedirectUri = 'com.mycents:/oauthredirect';
 
   static bool get hasIden => idenClientId.isNotEmpty;
 

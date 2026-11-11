@@ -413,7 +413,7 @@ flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
 and in `server/.env`: `IDEN_ISSUER=https://iden.live`, `IDEN_CLIENT_ID=<same id>`.
 
 - The IDEN app is a **public** client with redirect URI
-  `com.mycents.mycents:/oauthredirect` (registered in IDEN, wired in
+  `com.mycents:/oauthredirect` (registered in IDEN, wired in
   `android/app/build.gradle.kts` and `ios/Runner/Info.plist`).
 - Sign-in is OpenID Connect + PKCE in the system browser (`flutter_appauth`).
   Tokens live in `flutter_secure_storage`; `lib/data/iden_auth.dart` refreshes
