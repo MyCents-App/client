@@ -121,15 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: context.palette.primary,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: const Icon(Icons.savings_rounded, color: Colors.white, size: 32),
-              ),
+              Image.asset('assets/branding/mycents_logo.png', width: 120, height: 120),
               const SizedBox(height: 20),
               Text('Welcome to MyCents',
                   style: Theme.of(context)
