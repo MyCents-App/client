@@ -62,6 +62,33 @@ Omit the define and you get mocks. With it, everything is real; if
 `ENGINE_URL` is empty on the backend, scanning alone reports itself
 unavailable (`/api/v1/engine/ready` → `ok: false`) and the rest works.
 
+### The release APK (14 Nov 2026)
+
+The deployed backend is https://mycents-api.onrender.com
+(`server/docs/deploy_render.md`). The APK people install is built against it:
+
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://mycents-api.onrender.com
+```
+
+- **Without the define it builds the mock app**, silently. Check before
+  sharing a build.
+- **Build on the Mac whose debug key Firebase knows.** Release is signed
+  with the debug key (`android/app/build.gradle.kts`), and the only SHA-1 in
+  `google-services.json` is that Mac's (`4b0bd7af…`). From another machine
+  Google sign-in fails until its SHA-1 is added in the Firebase console and
+  `google-services.json` is downloaded again.
+- **Phones only:** the release variant leaves `lib/x86_64` out at
+  packaging (`androidComponents` block in `build.gradle.kts`). x86_64 is the
+  emulator and some Chromebooks, and was 37 MB of a 105 MB APK — plugins
+  package it whatever `--target-platform` says, ML Kit's translator 16.6 MB
+  of it, and an `ndk.abiFilters` is overridden by the Flutter plugin. Debug
+  builds keep every ABI, so the emulator still runs them. Result: 67 MB.
+- The IDEN client id is built in; see "Continue with IDEN".
+- Icon and name: the launcher icon and the login logo come from the team
+  sticker (`assets/branding/mycents_logo.png`, mipmaps generated from it, an
+  adaptive icon in `mipmap-anydpi-v26/` on white); the label is "MyCents".
+
 ### On the engine key
 
 Anything compiled into a mobile binary is extractable, and the engine key
@@ -386,6 +413,23 @@ Pixel quirks seen while testing: Do Not Disturb suppresses the heads-up, and
 Android's notification organizer may file a generic-looking push under
 "Recommendations" at low importance.
 
+**"Don't allow" at the prompt (fixed 14 Nov 2026).** Found with two phones:
+a tester refused the permission, then allowed it in system Settings.
+Android tells the app nothing about that, and registration only ran at
+sign-in, so the account had no device and every push to it was skipped —
+and the bell, which reloads on a foreground push, went stale with it. Now:
+
+- `app.dart` observes the lifecycle. On every return to the foreground it
+  calls `PushService.refresh` — no prompt; registers only when the
+  permission allows it and the token is not the one already sent — and
+  invalidates `notificationsProvider` (only that: returning from the camera
+  lands here too, mid-capture).
+- The notifications screen pulls to refresh, and shows a banner while the
+  phone blocks notifications (`notificationsAllowedProvider`), saying where
+  to turn them on.
+- The server logs each push as `push sent` or `push skipped` (no device), so
+  `render logs` answers "did it go out?".
+
 ## Your own Gemini key (23 Oct 2026)
 
 Account settings → "Your own Gemini key". Stored only on the phone
@@ -401,16 +445,20 @@ human-review free-tier input. Full account in the root HANDOVER §3l.
 ## Continue with IDEN (8 Nov 2026, optional)
 
 A second sign-in button beside Google, for accounts on an IDEN identity
-provider (https://iden.live). **Off unless both sides are configured** — with
-no defines the login screen and every request are exactly as before.
+provider (https://iden.live).
+
+**The client id is built in** (14 Nov 2026): `mycents-ab87c7846d63f849`, the
+default of `IDEN_CLIENT_ID` in `lib/config/app_config.dart`. It is public —
+PKCE, no client secret — and a build that forgot the define used to lose the
+button silently. It must equal the server's `IDEN_CLIENT_ID` (`server/.env`,
+`render.yaml` and the Render dashboard), or the backend refuses the tokens.
+Override it, or blank it to hide the button:
 
 ```bash
 flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
-            --dart-define=IDEN_CLIENT_ID=<client id from the IDEN dashboard>
+            --dart-define=IDEN_CLIENT_ID=<another client id, or empty>
 # optional: --dart-define=IDEN_ISSUER=https://iden.live   (the default)
 ```
-
-and in `server/.env`: `IDEN_ISSUER=https://iden.live`, `IDEN_CLIENT_ID=<same id>`.
 
 - The IDEN app is a **public** client with redirect URI
   `com.mycents:/oauthredirect` (registered in IDEN, wired in
@@ -435,6 +483,11 @@ expense editor driven end to end through a real router with
 gap this file used to flag: every editor bug had been a field the user changes
 on screen that never reaches the repository, which nothing below the widget
 layer can catch.
+
+**Verified 14 Nov 2026 with two phones on the release APK against the
+deployed backend:** sign-in, splits between the two accounts, and push to
+both — including the phone that had first refused the permission. 73 tests
+pass.
 
 **Verified on the Pixel 10 Pro against the live backend and engine:** Google
 sign-in with a real Firebase ID token (`AUTH_DEV_BYPASS=0`), scanning a Thai
