@@ -19,15 +19,18 @@ class AppConfig {
   // else. The engine's own key lives in server/.env and never ships in an
   // APK, where anyone could unzip it out and use the GPU box for free.
 
-  /// "Continue with IDEN" — optional, off unless IDEN_CLIENT_ID is defined:
+  /// "Continue with IDEN". The client id is public (sign-in is PKCE, with
+  /// no client secret), so the registered one is built in and a build cannot
+  /// forget it. It must match the server's IDEN_CLIENT_ID, or the backend
+  /// refuses the tokens. Override it for another IDEN client with
   ///
   ///     --dart-define=IDEN_CLIENT_ID=<client id from the IDEN dashboard>
   ///
-  /// Without it the login screen is exactly as before (Google only).
+  /// and an empty define turns the button off (Google only).
   static const String idenIssuer =
       String.fromEnvironment('IDEN_ISSUER', defaultValue: 'https://iden.live');
   static const String idenClientId =
-      String.fromEnvironment('IDEN_CLIENT_ID', defaultValue: '');
+      String.fromEnvironment('IDEN_CLIENT_ID', defaultValue: 'mycents-ab87c7846d63f849');
 
   /// Must be registered, character for character, on the IDEN client. The
   /// scheme is wired up in android/app/build.gradle.kts and ios Info.plist.
