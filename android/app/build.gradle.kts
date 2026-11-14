@@ -41,6 +41,17 @@ android {
     }
 }
 
+// Release APKs are for phones only. x86_64 is emulators and some
+// Chromebooks, and plugins package their own copy whatever Flutter's
+// --target-platform says (ML Kit's translator alone is 16.6 MB of it); an
+// ndk.abiFilters here is overridden by the Flutter plugin. Debug builds keep
+// every ABI so the emulator still runs them.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
