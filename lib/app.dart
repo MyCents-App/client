@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/push_service.dart';
+import 'providers/data_providers.dart';
 import 'providers/repository_providers.dart';
 import 'providers/theme_provider.dart';
 import 'routing/app_router.dart';
@@ -17,7 +18,8 @@ class MyCentsApp extends ConsumerStatefulWidget {
   ConsumerState<MyCentsApp> createState() => _MyCentsAppState();
 }
 
-class _MyCentsAppState extends ConsumerState<MyCentsApp> {
+class _MyCentsAppState extends ConsumerState<MyCentsApp>
+    with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   final _subscriptions = <StreamSubscription<RemoteMessage>>[];
 
@@ -29,6 +31,7 @@ class _MyCentsAppState extends ConsumerState<MyCentsApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final push = ref.read(pushServiceProvider);
     _subscriptions
       ..add(push.onForeground.listen(_onForeground))
@@ -40,10 +43,25 @@ class _MyCentsAppState extends ConsumerState<MyCentsApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     for (final s in _subscriptions) {
       s.cancel();
     }
     super.dispose();
+  }
+
+  /// Back in the app. The notification list may be stale — a push that
+  /// never arrived, or one swiped away — and notifications may have been
+  /// allowed in system Settings meanwhile, which only a re-check finds.
+  /// Only the notification reads are refetched: a return from the camera or
+  /// photo picker also lands here, mid-capture.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    ref.invalidate(notificationsAllowedProvider);
+    if (ref.read(currentUserProvider) == null) return;
+    ref.invalidate(notificationsProvider);
+    ref.read(pushServiceProvider).refresh(ref.read(repositoryProvider));
   }
 
   void _open(RemoteMessage message) {

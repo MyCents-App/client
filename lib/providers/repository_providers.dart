@@ -32,6 +32,13 @@ final geminiKeyStoreProvider = Provider<GeminiKeyStore>((ref) => GeminiKeyStore(
 final pushServiceProvider =
     Provider<PushService>((ref) => PushService(FirebaseMessaging.instance));
 
+/// Whether the phone lets MyCents show notifications. Invalidated whenever
+/// the app comes back to the foreground, since it can only change in system
+/// Settings.
+final notificationsAllowedProvider = FutureProvider<bool>(
+  (ref) => ref.read(pushServiceProvider).isAllowed(),
+);
+
 /// Bumped after any mutation (add/edit/delete expense, confirm receipt,
 /// assign split, etc.) so FutureProviders that read from the in-memory
 /// store via `ref.watch(dataRevisionProvider)` refetch.
